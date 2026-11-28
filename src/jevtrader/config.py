@@ -34,6 +34,16 @@ class GateConfig:
     # Exits enforced by loop.py on every tick (same barriers the review labels with):
     # stop at -stop_frac, target at +reward_to_risk*stop_frac, time exit after max_hold_ms.
     max_hold_ms: int = 4 * 3600 * 1000
+    # Anti-churn: an opposite signal only flattens (no one-order flip), and no new
+    # entry on a symbol for reentry_cooldown_ms after any exit.
+    reentry_cooldown_ms: int = 60 * 60 * 1000
+    # Edge guard: if the last edge_guard_trips round trips on a symbol lost money in
+    # total (net of fees), pause new entries there, then start a fresh window. Each
+    # repeat doubles the pause (7, 14, 28, 56 days max); a profitable window resets
+    # it. Can only make the agent more conservative.
+    edge_guard_trips: int = 20
+    edge_guard_pause_ms: int = 7 * 24 * 3600 * 1000
+    edge_guard_max_doublings: int = 3
 
 
 @dataclass(frozen=True)

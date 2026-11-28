@@ -95,3 +95,38 @@ def test_entry_tracking_average_and_flip(tmp_path):
     assert a.entries["BTC"]["px"] == 105.0
     a._track_entry("BTC", 1.0, -1.0, 90.0, 4)          # flip resets
     assert a.entries["BTC"] == {"px": 90.0, "ts": 4}
+
+
+def _fill(sym, side, qty, px, fee=0.0):
+    from jevtrader.execution import Fill
+    return Fill(sym, side, qty, px, fee, 0)
+
+
+def test_edge_guard_pauses_after_losing_window(tmp_path):
+    a, _ = _bracket_agent(tmp_path)
+    n = a.gates.edge_guard_trips
+    for i in range(n):
+        a._track_trip("BTC", _fill("BTC", "buy", 1, 100), 1.0, i)
+        a._track_trip("BTC", _fill("BTC", "sell", 1, 99), 0.0, i)      # -1 each
+    assert a.paused_until["BTC"] > n and a.trips["BTC"] == []
+    assert a.last_exit["BTC"] == n - 1
+
+
+def test_edge_guard_keeps_trading_when_window_profitable(tmp_path):
+    a, _ = _bracket_agent(tmp_path)
+    for i in range(a.gates.edge_guard_trips + 5):
+        a._track_trip("BTC", _fill("BTC", "buy", 1, 100), 1.0, i)
+        a._track_trip("BTC", _fill("BTC", "sell", 1, 101), 0.0, i)
+    assert "BTC" not in a.paused_until and len(a.trips["BTC"]) == a.gates.edge_guard_trips
+
+
+def test_edge_guard_pause_doubles_on_repeat(tmp_path):
+    a, _ = _bracket_agent(tmp_path)
+    n, base = a.gates.edge_guard_trips, a.gates.edge_guard_pause_ms
+    ends = []
+    for w in range(5):
+        for i in range(n):
+            a._track_trip("BTC", _fill("BTC", "buy", 1, 100), 1.0, 0)
+            a._track_trip("BTC", _fill("BTC", "sell", 1, 99), 0.0, 0)
+        ends.append(a.paused_until["BTC"])
+    assert ends == [base, 2 * base, 4 * base, 8 * base, 8 * base]

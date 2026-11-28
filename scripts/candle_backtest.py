@@ -86,7 +86,7 @@ def fetch(coins, interval, start, end, cache, venue="hyperliquid"):
     return out
 
 
-def run(out, coins, days, interval, venue="hyperliquid", auto_reset=False, demo_calib=True):
+def run(out, coins, days, interval, venue="hyperliquid", auto_reset=False, demo_calib=False):
     os.makedirs(out, exist_ok=True)
     bar = MS[interval]
     end = int(time.time() // (bar / 1000) * bar)
@@ -183,20 +183,21 @@ def main():
     ap.add_argument("--interval", default="15m", choices=list(MS))
     ap.add_argument("--suite", action="store_true")
     ap.add_argument("--venue", default="hyperliquid", choices=["hyperliquid", "dydx"])
-    ap.add_argument("--no-demo-calib", action="store_true",
-                    help="use the default no-edge calibrator instead of the assumed 60%% demo one")
+    ap.add_argument("--demo-calib", action="store_true",
+                    help="ASSUMPTION: use the demo calibrator (60%% win rate, not measured). "
+                         "Default is the no-edge calibrator, which trades only with measured edge.")
     ap.add_argument("--auto-reset", action="store_true",
                     help="ASSUMPTION: operator resumes after every halt the next UTC day")
     a = ap.parse_args()
     if a.suite:
         suite = DYDX_SUITE if a.venue == "dydx" else SUITE
-        allres = {name: run(os.path.join(a.out, name), coins, a.days, a.interval, a.venue, a.auto_reset, not a.no_demo_calib)
+        allres = {name: run(os.path.join(a.out, name), coins, a.days, a.interval, a.venue, a.auto_reset, a.demo_calib)
                   for name, coins in suite.items()}
         json.dump(allres, open(os.path.join(a.out, "suite.json"), "w"), indent=1)
         for n, r in allres.items():
             print(n, r["equity"], r["max_dd"], r["entries"], r["exits"], r["brier"], r["bars"])
     else:
-        print(json.dumps(run(a.out, a.coins.split(","), a.days, a.interval, a.venue, a.auto_reset, not a.no_demo_calib), indent=1))
+        print(json.dumps(run(a.out, a.coins.split(","), a.days, a.interval, a.venue, a.auto_reset, a.demo_calib), indent=1))
 
 
 if __name__ == "__main__":

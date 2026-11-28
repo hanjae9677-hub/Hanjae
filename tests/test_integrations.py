@@ -131,7 +131,8 @@ def test_kill_switch_flattens(tmp_path):
     _tape(tmp_path / "tape.jsonl", n=150)
     ag = _agent(tmp_path)
     replay(str(tmp_path / "tape.jsonl"), ag)
-    assert any(q != 0 for q in ag.broker.positions.values())
+    ag.broker.positions["BTC"] = 1.0                 # hold something to flatten
+    ag.broker.cash -= 100.0
     ag.risk.kill.trip("test")
     rec = ag.tick("BTC", 150 * 60_000)
     assert rec["action"] == "FLATTEN" and ag.broker.positions["BTC"] == pytest.approx(0)
@@ -228,13 +229,13 @@ def test_dashboard_state_and_kill(tmp_path):
         srv.shutdown()
 
 
-def test_target_position_flips_without_dust(tmp_path):
+def test_opposite_signal_flattens_then_cools_down(tmp_path):
     from jevtrader.policy import Action
     import jevtrader.loop as loop_mod
     _tape(tmp_path / "tape.jsonl", n=40)
     ag = _agent(tmp_path)
     replay(str(tmp_path / "tape.jsonl"), ag, tick_every_ms=10**12)    # ingest data, ~1 tick
-    ag.broker.positions.clear(); ag.broker.cash = 10_000
+    ag.broker.positions.clear(); ag.broker.cash = 10_000; ag.last_exit.clear()
     seq = iter([Action("TRADE", "buy", 0.05, "x"), Action("TRADE", "buy", 0.05, "x"),
                 Action("TRADE", "sell", 0.05, "x"), Action("TRADE", "sell", 0.05, "x")])
     orig = loop_mod.decide
@@ -242,14 +243,13 @@ def test_target_position_flips_without_dust(tmp_path):
     try:
         t = 39 * 60_000 + 10
         r1 = ag.tick("BTC", t); r2 = ag.tick("BTC", t + 1)
-        ag.tick("BTC", t + 2)                    # order cap (5%) -> first sell only flattens
-        r3 = ag.tick("BTC", t + 3)               # second sell completes the flip
+        r3 = ag.tick("BTC", t + 2)               # opposite signal: flatten only, no flip
+        r4 = ag.tick("BTC", t + 3)               # same signal again: still cooling down
     finally:
         loop_mod.decide = orig
     assert "fill" in r1 and r2["action"] == "HOLD"           # no pyramiding
-    q = ag.broker.positions["BTC"]
-    mid = r3["snap"]["mid"]
-    assert q < 0 and abs(abs(q) * mid / ag.broker.equity({"BTC": mid}) - 0.05) < 0.002   # clean flip to -5%
+    assert r3["action"] == "FLATTEN" and ag.broker.positions["BTC"] == pytest.approx(0, abs=1e-12)
+    assert r4["action"] == "HOLD" and r4["reason"].startswith("cooldown")
 
 
 def test_dydx_parsing_and_dedupe():

@@ -36,6 +36,11 @@ class Agent:
         self.gates = gates
         self.walk_book = walk_book
         self.entries: dict[str, dict] = {}      # symbol -> {"px": avg entry, "ts": open time}
+        self.trip_cash: dict[str, float] = {}   # running cash flow of the open round trip
+        self.trips: dict[str, list] = {}        # symbol -> recent round-trip net P&L
+        self.last_exit: dict[str, int] = {}     # symbol -> ts of last return to flat
+        self.paused_until: dict[str, int] = {}  # edge guard
+        self.guard_hits: dict[str, int] = {}    # consecutive losing windows per symbol
         self.model, self.broker, self.risk, self.calib = model, broker, risk, calib
         self.calendar = calendar or CalendarGate([])
         self.overrides_path = overrides_path
@@ -138,10 +143,21 @@ class Agent:
             return self._log(rec)
         if act.kind == "FLATTEN" and pos != 0:
             o = OrderIntent(symbol, "sell" if pos > 0 else "buy", abs(pos), snap["mid"], reduce_only=True)
+        elif act.kind == "TRADE" and pos != 0 and (pos > 0) != (act.side == "buy"):
+            # Opposite signal: flatten only. Flipping in one order paid a round trip
+            # on every whipsaw; re-entry waits for the cooldown below.
+            rec.update(action="FLATTEN", reason=f"opposite signal ({act.reason})")
+            o = OrderIntent(symbol, "sell" if pos > 0 else "buy", abs(pos), snap["mid"], reduce_only=True)
         elif act.kind == "TRADE":
             # Target-position sizing: decide where the position should be, then
-            # trade only the difference. Opposite signals flip cleanly to the new
-            # target; repeated same-side signals do not pyramid.
+            # trade only the difference; repeated same-side signals do not pyramid.
+            g = self.gates
+            if pos == 0 and now_ms - self.last_exit.get(symbol, -10**18) < g.reentry_cooldown_ms:
+                rec.update(action="HOLD", reason=f"cooldown after exit ({act.reason})")
+                return self._log(rec)
+            if pos == 0 and self.paused_until.get(symbol, 0) > now_ms:
+                rec.update(action="HOLD", reason=f"edge guard: recent round trips lost money ({act.reason})")
+                return self._log(rec)
             L = self.risk.limits
             frac = min(act.size_frac, L.max_position_frac * 0.999)
             sign = 1 if act.side == "buy" else -1
@@ -179,8 +195,33 @@ class Agent:
             if f.qty < o.qty * 0.999:
                 rec["partial"] = {"wanted": o.qty, "filled": f.qty}
             rec["fill"] = asdict(f)
-            self._track_entry(symbol, pos, self.broker.positions.get(symbol, 0.0), f.price, now_ms)
+            after = self.broker.positions.get(symbol, 0.0)
+            self._track_entry(symbol, pos, after, f.price, now_ms)
+            self._track_trip(symbol, f, after, now_ms)
         return self._log(rec)
+
+    def _track_trip(self, symbol: str, f, after: float, now_ms: int) -> None:
+        """Round-trip P&L for the edge guard. Flips cannot happen in one order
+        (opposite signals only flatten), so a trip ends exactly when flat."""
+        signed = f.qty if f.side == "buy" else -f.qty
+        self.trip_cash[symbol] = self.trip_cash.get(symbol, 0.0) - signed * f.price - f.fee
+        if abs(after) > 1e-12:
+            return
+        pnl = self.trip_cash.pop(symbol)
+        self.last_exit[symbol] = now_ms
+        t = self.trips.setdefault(symbol, [])
+        t.append(pnl)
+        n = self.gates.edge_guard_trips
+        if len(t) >= n:
+            g = self.gates
+            if sum(t[-n:]) < 0:
+                k = min(self.guard_hits.get(symbol, 0), g.edge_guard_max_doublings)
+                self.paused_until[symbol] = now_ms + g.edge_guard_pause_ms * 2 ** k
+                self.guard_hits[symbol] = self.guard_hits.get(symbol, 0) + 1
+                t.clear()                       # fresh window after the pause
+            else:
+                self.guard_hits.pop(symbol, None)
+                del t[:-n]
 
     def _track_entry(self, symbol: str, before: float, after: float, px: float, now_ms: int) -> None:
         """Average entry on adds, unchanged on partial reduces, reset on flips."""
