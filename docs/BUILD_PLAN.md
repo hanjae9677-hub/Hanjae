@@ -18,10 +18,11 @@ jev-trader/
 │   ├── calendar_gate.py   # event blackouts (FOMC, unlocks), hard rule
 │   ├── backtest.py        # record Hyperliquid tape / replay via Agent.tick
 │   ├── runner.py          # 24/7 paper runner, heartbeat, day rollover
+│   ├── dashboard.py/.html # live dashboard + kill-switch button
 │   ├── venues/hyperliquid.py  # public market data (no order routing)
 │   └── review/            # nightly.py (calibration) + deep.py (Claude escalations)
 ├── ops/                   # systemd units, nightly timer, healthcheck, env example
-├── tests/                 # 42 tests, all passing
+├── tests/                 # 44 tests, all passing
 ├── research/regime-and-setups.md
 ├── research/schemas/*.json  # one compiled Jev schema per candidate
 └── docs/BUILD_PLAN.md
@@ -46,10 +47,12 @@ jev-trader/
 | 4 | Record and replay through the live `Agent.tick` | **Done** (`backtest.py record/replay`) |
 | 5 | Deep-review worker (Claude, structured output, fails safe to hold) | **Done** (`review/deep.py`). Needs `ANTHROPIC_API_KEY` to give real verdicts |
 | 6 | Supervision: systemd units, nightly timer, heartbeat, healthcheck | **Done** (`ops/`) |
+| 6b | Live dashboard with kill-switch button (`dashboard.py`, localhost by default, token required off-host) | **Done** |
+| 6c | Target-position sizing (no pyramiding, clean flips) and drift trim back to the position cap | **Done** (found in the demo run) |
 | 7 | Live order routing + exchange-side stop orders | Not started: requires an operator decision and a funded wallet |
 
 ## Phase 4: Test-first build. Gate: tests green, no limit reachable by the model
-- 42 tests passing: `PYTHONPATH=src python3 -m pytest -q`.
+- 44 tests passing: `PYTHONPATH=src python3 -m pytest -q`.
 - Coverage: causality and token budget; every policy gate and the quarter-Kelly math; hard limits and the latched kill switch; flatten-on-kill in the loop; calendar blackout; deep-review pause and fail-safe; Jev reply parsing and rejection; Hyperliquid parsers; replay through the live path; nightly report.
 - Live smoke test (2026-11-28): 4 minutes on real Hyperliquid BTC and HYPE data with the stub model. 30 ticks, 0 errors, 0 trades (correct: the calibrator has no evidence yet), 10 escalations, all resolved to hold.
 

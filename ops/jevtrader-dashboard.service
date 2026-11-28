@@ -1,0 +1,13 @@
+[Unit]
+Description=jev-trader live dashboard (localhost:8787)
+After=jevtrader-runner.service
+
+[Service]
+WorkingDirectory=/opt/jev-trader
+EnvironmentFile=-/etc/jevtrader.env
+Environment=PYTHONPATH=/opt/jev-trader/src
+ExecStart=/usr/bin/python3 -m jevtrader.dashboard --var var --port 8787
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

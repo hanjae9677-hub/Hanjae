@@ -22,6 +22,7 @@ from .risk import OrderIntent, RiskManager
 from .state_engine import AccountState, StateEngine, approx_tokens, snapshot_to_text
 
 MAX_STATE_TOKENS = 400
+MIN_ORDER_FRAC = 0.005          # skip orders below 0.5% of equity (dust)
 
 
 class Agent:
@@ -81,6 +82,16 @@ class Agent:
                                      equity, marks, snap, book, now_ms)
             return self._log(rec)
 
+        # Drift trim: if price moves pushed a position >10% over its cap, cut it
+        # back to the cap before anything else. Code rule; no model involved.
+        cap = self.risk.limits.max_position_frac * equity
+        if pos != 0 and abs(pos) * snap["mid"] > cap * 1.10:
+            excess = abs(pos) - cap * 0.999 / snap["mid"]
+            rec.update(action="FLATTEN", reason="trim: exposure drifted above position cap")
+            return self._execute(rec, OrderIntent(symbol, "sell" if pos > 0 else "buy", excess,
+                                                  snap["mid"], reduce_only=True),
+                                 equity, marks, snap, book, now_ms)
+
         try:
             d = self.model.decide(build_state(snap, self.theses[symbol]), self.theses[symbol],
                                   self.schema)
@@ -107,8 +118,19 @@ class Agent:
         if act.kind == "FLATTEN" and pos != 0:
             o = OrderIntent(symbol, "sell" if pos > 0 else "buy", abs(pos), snap["mid"], reduce_only=True)
         elif act.kind == "TRADE":
-            target_qty = act.size_frac * equity / snap["mid"]
-            o = OrderIntent(symbol, act.side, target_qty, snap["mid"])
+            # Target-position sizing: decide where the position should be, then
+            # trade only the difference. Opposite signals flip cleanly to the new
+            # target; repeated same-side signals do not pyramid.
+            L = self.risk.limits
+            frac = min(act.size_frac, L.max_position_frac * 0.999)
+            sign = 1 if act.side == "buy" else -1
+            target = sign * frac * equity / snap["mid"]
+            delta = target - pos
+            if sign * delta <= 0 or abs(delta) * snap["mid"] < MIN_ORDER_FRAC * equity:
+                rec.update(action="HOLD", reason=f"at target ({act.reason})")
+                return self._log(rec)
+            qty = min(abs(delta), L.max_order_frac * 0.999 * equity / snap["mid"])
+            o = OrderIntent(symbol, "buy" if delta > 0 else "sell", qty, snap["mid"])
         else:
             return self._log(rec)
         return self._execute(rec, o, equity, marks, snap, book, now_ms, shrink=act.kind == "TRADE")

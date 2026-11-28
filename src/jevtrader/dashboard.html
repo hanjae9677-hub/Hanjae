@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>jev-trader 대시보드</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --ink:#15181d; --muted:#626b78; --line:#e3e6eb;
+  --up:#0f8a5f; --down:#c2410c; --accent:#2f5bd3; --warn:#b45309; --danger:#b42318;
+  --chip:#eef1f5;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0f1115; --panel:#171a20; --ink:#e7eaef; --muted:#9aa3af; --line:#2a2f38;
+         --up:#34c38f; --down:#f08a5d; --accent:#7aa2ff; --warn:#f0b35a; --danger:#ff6b5e; --chip:#222731; }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:14px/1.45 system-ui,-apple-system,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:16px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+h1{font-size:16px;margin:0;font-weight:650}
+.badge{font-size:12px;padding:3px 8px;border-radius:999px;background:var(--chip);color:var(--muted)}
+.badge.ok{color:var(--up)} .badge.bad{color:#fff;background:var(--danger)} .badge.demo{color:var(--warn)}
+.spacer{flex:1}
+button.kill{border:1px solid var(--danger);background:transparent;color:var(--danger);
+  padding:8px 14px;border-radius:8px;font-weight:600;cursor:pointer}
+button.kill:hover{background:var(--danger);color:#fff}
+button.kill:disabled{opacity:.5;cursor:default;background:transparent;color:var(--danger)}
+main{max-width:1200px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.kpi .label{color:var(--muted);font-size:12px}
+.kpi .value{font-size:22px;font-weight:650;margin-top:4px;font-variant-numeric:tabular-nums}
+.kpi .sub{color:var(--muted);font-size:12px;margin-top:2px}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px}
+.charts>*,.kpis>*,main>*{min-width:0}
+.card h2{font-size:13px;margin:0 0 8px;color:var(--muted);font-weight:600}
+svg{display:block;width:100%;height:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:12px}
+.scroll{overflow-x:auto}
+.act{font-weight:600}
+.act.TRADE{color:var(--accent)} .act.HOLD{color:var(--muted)} .act.ESCALATE{color:var(--warn)} .act.FLATTEN{color:var(--danger)}
+.buy{color:var(--up)} .sell{color:var(--down)}
+.empty{color:var(--muted);padding:12px 0}
+.bars{display:flex;flex-direction:column;gap:6px}
+.bar{display:grid;grid-template-columns:80px 1fr 40px;gap:8px;align-items:center;font-size:12px}
+.bar .track{height:8px;background:var(--chip);border-radius:4px;overflow:hidden}
+.bar .track{display:block}
+.bar .fill{display:block;height:100%;border-radius:4px}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 16px 24px}
+</style>
+</head>
+<body>
+<header>
+  <h1>jev-trader</h1>
+  <span id="mode" class="badge">모의 거래</span>
+  <span id="demo" class="badge demo" hidden>데모 보정값 (실제 근거 아님)</span>
+  <span id="status" class="badge">연결 중…</span>
+  <span class="spacer"></span>
+  <button id="kill" class="kill" title="var/KILL 파일을 만들어 신규 진입을 막고 포지션을 정리합니다">킬 스위치</button>
+</header>
+<main>
+  <section class="kpis">
+    <div class="card kpi"><div class="label">자산</div><div class="value" id="equity">–</div><div class="sub" id="pnl">시작 $10,000</div></div>
+    <div class="card kpi"><div class="label">포지션</div><div class="value" id="npos">–</div><div class="sub" id="posdetail">&nbsp;</div></div>
+    <div class="card kpi"><div class="label">체결</div><div class="value" id="nfills">–</div><div class="sub" id="fees">수수료 –</div></div>
+    <div class="card kpi"><div class="label">틱 / 오류</div><div class="value" id="ticks">–</div><div class="sub" id="hbage">&nbsp;</div></div>
+  </section>
+  <section class="charts" id="charts"></section>
+  <section class="charts">
+    <div class="card"><h2>판단 분포</h2><div class="bars" id="actions"></div></div>
+    <div class="card"><h2>체결 내역</h2><div class="scroll"><table id="fills"><thead><tr><th>시각</th><th>종목</th><th>방향</th><th>수량</th><th>가격</th><th>금액</th></tr></thead><tbody></tbody></table></div></div>
+  </section>
+  <section class="card"><h2>최근 판단</h2><div class="scroll"><table id="recent"><thead><tr><th>시각</th><th>종목</th><th>가격</th><th>스프레드</th><th>판단</th><th>사유</th></tr></thead><tbody></tbody></table></div></section>
+</main>
+<footer>5초마다 갱신 · 판단은 Jev(또는 스텁), 한도와 크기는 코드가 결정 · 킬 스위치 해제는 운영자가 코드에서만 할 수 있습니다</footer>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = (n, d=2) => n == null ? "–" : Number(n).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const tm = ms => new Date(ms).toISOString().slice(11,19);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+function chart(sym, pts, fills){
+  const W=560,H=200,P=36;
+  if(pts.length<2) return `<div class="card"><h2>${esc(sym)}</h2><div class="empty">데이터 수집 중…</div></div>`;
+  const xs=pts.map(p=>p[0]), ys=pts.map(p=>p[1]);
+  const x0=Math.min(...xs), x1=Math.max(...xs), y0=Math.min(...ys), y1=Math.max(...ys), pad=(y1-y0)*0.08||y0*0.001;
+  const X=t=>P+(t-x0)/(x1-x0||1)*(W-P-8), Y=v=>8+(1-(v-(y0-pad))/((y1+pad)-(y0-pad)))*(H-P);
+  const d=pts.map((p,i)=>(i?"L":"M")+X(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join("");
+  const marks=fills.filter(f=>f.sym===sym).map(f=>{
+    const up=f.side==="buy", cx=X(f.ts), cy=Y(f.price), c=up?css("--up"):css("--down");
+    const tri=up?`${cx-6},${cy+10} ${cx+6},${cy+10} ${cx},${cy+1}`:`${cx-6},${cy-10} ${cx+6},${cy-10} ${cx},${cy-1}`;
+    return `<polygon points="${tri}" fill="${c}"><title>${f.side} ${fmt(f.qty,5)} @ ${fmt(f.price,4)}</title></polygon>`;
+  }).join("");
+  const last=ys[ys.length-1], chg=(last/ys[0]-1)*100;
+  return `<div class="card"><h2>${esc(sym)} · ${fmt(last, last<100?4:1)} <span class="${chg>=0?'buy':'sell'}">${chg>=0?'+':''}${fmt(chg,2)}%</span></h2>
+  <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(sym)} 가격">
+    <text x="4" y="${Y(y1)+4}" font-size="10" fill="${css('--muted')}">${fmt(y1, y1<100?3:0)}</text>
+    <text x="4" y="${Y(y0)+4}" font-size="10" fill="${css('--muted')}">${fmt(y0, y0<100?3:0)}</text>
+    <text x="${P}" y="${H-6}" font-size="10" fill="${css('--muted')}">${tm(x0)}</text>
+    <text x="${W-8}" y="${H-6}" font-size="10" text-anchor="end" fill="${css('--muted')}">${tm(x1)} UTC</text>
+    <path d="${d}" fill="none" stroke="${css('--accent')}" stroke-width="1.6"/>${marks}
+  </svg></div>`;
+}
+
+function render(s){
+  const hb=s.heartbeat;
+  $("demo").hidden=!s.demo;
+  const killed = s.kill_file || (hb && hb.kill);
+  $("status").className="badge "+(killed?"bad":"ok");
+  $("status").textContent = killed ? "킬 스위치 작동" + (hb && hb.kill ? `: ${hb.kill}` : " (대기 중)") : "정상";
+  $("kill").disabled=!!killed;
+  if(hb){
+    const pnl=hb.equity-10000;
+    $("equity").textContent="$"+fmt(hb.equity);
+    $("pnl").innerHTML=`<span class="${pnl>=0?'buy':'sell'}">${pnl>=0?'+':''}$${fmt(pnl)}</span> (시작 $10,000)`;
+    const pos=Object.entries(hb.positions||{}).filter(([,q])=>Math.abs(q)>1e-9);
+    $("npos").textContent=pos.length;
+    $("posdetail").textContent=pos.map(([k,q])=>`${k} ${q>0?'+':''}${fmt(q,4)}`).join(" · ")||"없음";
+    $("ticks").textContent=`${hb.ticks} / ${hb.errors}`;
+    const age=Math.round(Date.now()/1000-hb.ts/1000);
+    $("hbage").textContent=`마지막 하트비트 ${age}초 전`;
+  }
+  $("nfills").textContent=s.fills.length;
+  $("fees").textContent="수수료 $"+fmt(s.fills.reduce((a,f)=>a+f.fee,0));
+  $("charts").innerHTML=Object.entries(s.series).map(([k,v])=>chart(k,v,s.fills)).join("");
+  const total=Object.values(s.actions).reduce((a,b)=>a+b,0)||1;
+  const colors={TRADE:"--accent",HOLD:"--muted",ESCALATE:"--warn",FLATTEN:"--danger"};
+  $("actions").innerHTML=Object.entries(s.actions).sort((a,b)=>b[1]-a[1]).map(([k,v])=>
+    `<div class="bar"><span class="act ${k}">${k}</span><span class="track"><span class="fill" style="width:${v/total*100}%;background:${css(colors[k]||'--muted')}"></span></span><span>${v}</span></div>`).join("")
+    || '<div class="empty">아직 판단 없음</div>';
+  $("fills").querySelector("tbody").innerHTML=s.fills.slice().reverse().map(f=>
+    `<tr><td>${tm(f.ts)}</td><td>${esc(f.sym)}</td><td class="${f.side}">${f.side==='buy'?'매수':'매도'}</td><td>${fmt(f.qty,5)}</td><td>${fmt(f.price,f.price<100?4:1)}</td><td>$${fmt(f.qty*f.price,0)}</td></tr>`).join("")
+    || '<tr><td colspan="6" class="empty">체결 없음</td></tr>';
+  $("recent").querySelector("tbody").innerHTML=s.recent.map(r=>
+    `<tr><td>${tm(r.ts)}</td><td>${esc(r.sym)}</td><td>${fmt(r.mid,r.mid<100?4:1)}</td><td>${fmt(r.spread_bps,2)}bp</td><td class="act ${esc(r.action)}">${esc(r.action)}</td><td>${esc(r.reason)}${r.risk&&r.risk.length?' · 리스크: '+esc(r.risk.join(', ')):''}</td></tr>`).join("");
+}
+
+async function tick(){
+  try{ const r=await fetch("/api/state",{cache:"no-store"}); render(await r.json()); }
+  catch(e){ $("status").className="badge bad"; $("status").textContent="서버 연결 끊김"; }
+}
+$("kill").onclick=async()=>{
+  if(!confirm("킬 스위치를 작동할까요?\n신규 진입이 막히고 보유 포지션이 정리됩니다.\n해제는 운영자가 코드에서만 할 수 있습니다.")) return;
+  const headers={}; const t=localStorage.getItem("dashToken"); if(t) headers["X-Dash-Token"]=t;
+  let r=await fetch("/api/kill",{method:"POST",headers});
+  if(r.status===403){ const tok=prompt("대시보드 토큰(JEV_DASH_TOKEN)을 입력하세요"); if(!tok) return;
+    try{localStorage.setItem("dashToken",tok)}catch(e){}
+    r=await fetch("/api/kill",{method:"POST",headers:{"X-Dash-Token":tok}}); }
+  if(!r.ok) alert("실패: "+r.status);
+  tick();
+};
+tick(); setInterval(tick,5000);
+</script>
+</body>
+</html>

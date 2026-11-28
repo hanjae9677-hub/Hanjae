@@ -8,7 +8,7 @@ An autonomous crypto trading agent: **paper mode only**. Jev (TypeSafe) gives a 
 ```bash
 pip install anthropic            # only needed for the deep-review worker
 export PYTHONPATH=src
-python3 -m pytest -q             # 42 tests
+python3 -m pytest -q             # 44 tests
 
 # Paper trade on live Hyperliquid data (stub model if no Jev key)
 python3 -m jevtrader.runner --interval 60
@@ -22,6 +22,9 @@ python3 -m jevtrader.review.nightly var/decisions.jsonl var/review/$(date -u +%F
 # Record a tape and replay it through the live code path
 python3 -m jevtrader.backtest record BTC,HYPE var/tape.jsonl --minutes 60
 python3 -m jevtrader.backtest replay var/tape.jsonl --out var/bt
+
+# Live dashboard (positions, P&L, decisions, kill-switch button)
+python3 -m jevtrader.dashboard --var var --port 8787   # open http://127.0.0.1:8787
 
 # Emergency stop: positions are flattened, new entries are blocked
 touch var/KILL

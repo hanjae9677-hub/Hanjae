@@ -1,4 +1,5 @@
 import json
+import urllib.error
 import os
 
 import pytest
@@ -194,3 +195,58 @@ def test_deep_worker_fails_safe_without_credentials(tmp_path, monkeypatch):
     assert n == 1
     v = json.loads(open(str(esc) + ".verdicts").read())
     assert v["verdict"] == "hold" and json.load(open(tmp_path / "ov.json")) == {}
+
+
+def test_dashboard_state_and_kill(tmp_path):
+    import threading
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+    from jevtrader import dashboard
+    _tape(tmp_path / "tape.jsonl", n=120)
+    ag = _agent(tmp_path)
+    replay(str(tmp_path / "tape.jsonl"), ag)
+    var = str(tmp_path)
+    os.rename(tmp_path / "d.jsonl", tmp_path / "decisions.jsonl")
+    json.dump({"ts": 1, "equity": 10000, "positions": {}, "kill": None, "ticks": 1, "errors": 0},
+              open(tmp_path / "heartbeat.json", "w"))
+    s = dashboard.summarize(var)
+    assert s["series"]["BTC"] and s["fills"] and s["actions"]
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), dashboard.make_handler(var, "tok"))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_port}"
+    try:
+        assert b"jev-trader" in urllib.request.urlopen(base + "/").read()
+        assert json.loads(urllib.request.urlopen(base + "/api/state").read())["fills"]
+        req = urllib.request.Request(base + "/api/kill", method="POST")
+        with pytest.raises(urllib.error.HTTPError):          # wrong/missing token
+            urllib.request.urlopen(req)
+        assert not os.path.exists(tmp_path / "KILL")
+        req = urllib.request.Request(base + "/api/kill", method="POST", headers={"X-Dash-Token": "tok"})
+        urllib.request.urlopen(req)
+        assert os.path.exists(tmp_path / "KILL")
+    finally:
+        srv.shutdown()
+
+
+def test_target_position_flips_without_dust(tmp_path):
+    from jevtrader.policy import Action
+    import jevtrader.loop as loop_mod
+    _tape(tmp_path / "tape.jsonl", n=40)
+    ag = _agent(tmp_path)
+    replay(str(tmp_path / "tape.jsonl"), ag, tick_every_ms=10**12)    # ingest data, ~1 tick
+    ag.broker.positions.clear(); ag.broker.cash = 10_000
+    seq = iter([Action("TRADE", "buy", 0.05, "x"), Action("TRADE", "buy", 0.05, "x"),
+                Action("TRADE", "sell", 0.05, "x"), Action("TRADE", "sell", 0.05, "x")])
+    orig = loop_mod.decide
+    loop_mod.decide = lambda d, c: next(seq)
+    try:
+        t = 39 * 60_000 + 10
+        r1 = ag.tick("BTC", t); r2 = ag.tick("BTC", t + 1)
+        ag.tick("BTC", t + 2)                    # order cap (5%) -> first sell only flattens
+        r3 = ag.tick("BTC", t + 3)               # second sell completes the flip
+    finally:
+        loop_mod.decide = orig
+    assert "fill" in r1 and r2["action"] == "HOLD"           # no pyramiding
+    q = ag.broker.positions["BTC"]
+    mid = r3["snap"]["mid"]
+    assert q < 0 and abs(abs(q) * mid / ag.broker.equity({"BTC": mid}) - 0.05) < 0.002   # clean flip to -5%
