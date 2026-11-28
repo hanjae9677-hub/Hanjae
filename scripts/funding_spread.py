@@ -77,7 +77,8 @@ def book(diffs, top=None):
             "H1_pct": round(b[b.index < half].sum() * 100, 2), "H2_pct": round(b[b.index >= half].sum() * 100, 2),
             "worst_week_pct": round(wk.min() * 100, 3), "losing_weeks_pct": round((wk < 0).mean() * 100, 1),
             "max_drawdown_pct": round(float((1 - eq / eq.cummax()).max()) * 100, 3), "trades": trades,
-            "weekly": [[int(k * WEEK), round(v * 100, 4)] for k, v in wk.items()]}
+            "weekly": [[int(k * WEEK), round(v * 100, 4)] for k, v in wk.items()],
+            "daily": [[int(k * 86_400_000), round(float(v), 7)] for k, v in b.groupby(b.index // 86_400_000).sum().items()]}
 
 
 def main():
@@ -90,7 +91,7 @@ def main():
     print("coins:", len(diffs), {c: s["mean_diff_apr_pct"] for c, s in stats.items()})
     res = {"all": book(diffs), "top5": book(diffs, 5), "per_coin": stats}
     for k in ("all", "top5"):
-        print(k, {x: y for x, y in res[k].items() if x != "weekly"})
+        print(k, {x: y for x, y in res[k].items() if x not in ("weekly", "daily")})
     json.dump(res, open(os.path.join(a.out, f"funding_spread_{a.tag}.json"), "w"), indent=1)
 
 

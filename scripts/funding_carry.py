@@ -95,7 +95,8 @@ def run_topn(fund_by_coin, n=10, keep=20):
             "H1_pct": round(book[book.index < half].sum() * 100, 2), "H2_pct": round(book[book.index >= half].sum() * 100, 2),
             "worst_week_pct": round(weekly.min() * 100, 3), "losing_weeks_pct": round((weekly < 0).mean() * 100, 1),
             "max_drawdown_pct": round(float((1 - eq / eq.cummax()).max()) * 100, 3), "swaps": swaps,
-            "weekly": [[int(k * WEEK), round(v * 100, 4)] for k, v in weekly.items()]}
+            "weekly": [[int(k * WEEK), round(v * 100, 4)] for k, v in weekly.items()],
+            "daily": [[int(k * 86_400_000), round(float(v), 7)] for k, v in book.groupby(book.index // 86_400_000).sum().items()]}
 
 
 def main():
@@ -138,7 +139,7 @@ def main():
         if not d["coin"].startswith("xyz:") and len(d["funding"]) >= 24 * 30:
             fb[d["coin"]] = d["funding"]
     top10 = run_topn(fb, 10, 20)
-    print("top10:", {k: v for k, v in top10.items() if k != "weekly"})
+    print("top10:", {k: v for k, v in top10.items() if k not in ("weekly", "daily")})
     json.dump({"summary": summary, "top10": top10, "markets": res, "xyz": xyz,
                "weekly_book_pct": [[int(k * WEEK), round(v * 100, 4)] for k, v in weekly.items()]},
               open(os.path.join(a.out, f"funding_carry_{a.tag}.json"), "w"), indent=1)
