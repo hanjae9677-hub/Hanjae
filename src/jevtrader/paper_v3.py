@@ -1,17 +1,18 @@
-"""Forward paper run of strategy v3, "stable, current system" profile
+"""Forward paper run of strategy v3.1, "stable, current system" profile
 (scripts/portfolio_v3.py): everything here runs on Hyperliquid + dYdX, no outside venue.
 
-  45% B  cross-venue funding spread on BTC/ETH/SOL (the only coins with a tradable dYdX
+  40% H  Hyperliquid HLP vault deposit (return = vault pnl / account value between steps)
+  20% B  cross-venue funding spread on BTC/ETH/SOL (the only coins with a tradable dYdX
          book), up to 3, 2x per leg, limit (maker) execution costs
-  30% H  Hyperliquid HLP vault deposit (return = vault pnl / account value between steps)
-  10% C  TSMOM at a 20% book-vol target, scaled to the sleeve
+  15% C  TSMOM at a 20% book-vol target, scaled to the sleeve
    5% D  BAB (beta-neutral long low-beta / short high-beta majors), 20% vol target, scaled
-  10%    cash
-Split execution (3 daily tranches), 5% drawdown / 2% daily-loss stop and halt, as v2.
-Ledger keys: "hl:"/"dydx:" B legs, "hlc:" C, "hld:" D (both on Hyperliquid). Backtest of
-this profile over 2024-11 -> 2026-11: +12.3%/yr, max drawdown 1.6% (not a promise).
-Maker fills are assumed to happen at the oracle/mid price plus the maker cost; in real
-trading some will not fill and the leg would have to be crossed (taker) or left out.
+  20%    cash
+v3.1 moved weight from B to HLP and cash after the dYdX liquidity check showed B earns only
+~2-6%/yr on liquid coins. Split execution (3 daily tranches), 5% drawdown / 2% daily-loss
+stop and halt, as v2. Ledger keys: "hl:"/"dydx:" B legs, "hlc:" C, "hld:" D. Backtest of
+this profile over 2024-11 -> 2026-11: +12.4%/yr, max drawdown 3.3% (not a promise).
+Maker fills are assumed at the oracle/mid price plus the maker cost; in real trading some
+will not fill and the leg would have to be crossed (taker) or left out.
 """
 from __future__ import annotations
 
@@ -30,11 +31,11 @@ MAJORS = ["BTC", "ETH", "SOL", "ADA", "DOGE", "LINK", "AVAX", "BNB", "XRP", "LTC
 @dataclass(frozen=True)
 class Config3:
     equity0: float = 10_000.0
-    b_capital: float = 0.45
+    b_capital: float = 0.20
     b_leverage: float = 2.0
     b_top: int = 3
-    h_capital: float = 0.30
-    c_capital: float = 0.10
+    h_capital: float = 0.40
+    c_capital: float = 0.15
     c_vol_target: float = 0.20
     d_capital: float = 0.05
     d_vol_target: float = 0.20
