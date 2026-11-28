@@ -1,0 +1,10 @@
+[Unit]
+Description=jev-trader conservative v2 paper run: one daily step (no real orders)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/jev-trader
+Environment=PYTHONPATH=/opt/jev-trader/src
+ExecStart=/usr/bin/python3 scripts/paper_v2_step.py var/paper
+ExecStartPost=/usr/bin/python3 scripts/build_paper_report.py var/paper var/paper/report.html var/paper/backtest.json
