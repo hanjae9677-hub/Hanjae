@@ -86,14 +86,17 @@ def fetch(coins, interval, start, end, cache, venue="hyperliquid"):
     return out
 
 
-def run(out, coins, days, interval, venue="hyperliquid", auto_reset=False):
+def run(out, coins, days, interval, venue="hyperliquid", auto_reset=False, demo_calib=True):
     os.makedirs(out, exist_ok=True)
     bar = MS[interval]
     end = int(time.time() // (bar / 1000) * bar)
     start = end - int(days * 86_400_000)
     data = fetch(coins, interval, start, end, f"{out}/candles.json", venue)
     for f in ("calibrator.json", "DEMO_NOTICE.json"):
-        open(f"{out}/{f}", "w").write(open(os.path.join(ROOT, "var-demo", f)).read())
+        if os.path.exists(f"{out}/{f}"):
+            os.remove(f"{out}/{f}")
+        if demo_calib:          # demo: ASSUMED 60% win rate. Without it: the no-edge prior.
+            open(f"{out}/{f}", "w").write(open(os.path.join(ROOT, "var-demo", f)).read())
     if os.path.exists(f"{out}/decisions.jsonl"):
         os.remove(f"{out}/decisions.jsonl")
     agent = build_agent(log_dir=out, use_stub=True)
@@ -180,18 +183,20 @@ def main():
     ap.add_argument("--interval", default="15m", choices=list(MS))
     ap.add_argument("--suite", action="store_true")
     ap.add_argument("--venue", default="hyperliquid", choices=["hyperliquid", "dydx"])
+    ap.add_argument("--no-demo-calib", action="store_true",
+                    help="use the default no-edge calibrator instead of the assumed 60%% demo one")
     ap.add_argument("--auto-reset", action="store_true",
                     help="ASSUMPTION: operator resumes after every halt the next UTC day")
     a = ap.parse_args()
     if a.suite:
         suite = DYDX_SUITE if a.venue == "dydx" else SUITE
-        allres = {name: run(os.path.join(a.out, name), coins, a.days, a.interval, a.venue, a.auto_reset)
+        allres = {name: run(os.path.join(a.out, name), coins, a.days, a.interval, a.venue, a.auto_reset, not a.no_demo_calib)
                   for name, coins in suite.items()}
         json.dump(allres, open(os.path.join(a.out, "suite.json"), "w"), indent=1)
         for n, r in allres.items():
             print(n, r["equity"], r["max_dd"], r["entries"], r["exits"], r["brier"], r["bars"])
     else:
-        print(json.dumps(run(a.out, a.coins.split(","), a.days, a.interval, a.venue, a.auto_reset), indent=1))
+        print(json.dumps(run(a.out, a.coins.split(","), a.days, a.interval, a.venue, a.auto_reset, not a.no_demo_calib), indent=1))
 
 
 if __name__ == "__main__":
