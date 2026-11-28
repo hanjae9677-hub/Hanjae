@@ -1,0 +1,59 @@
+{
+  "version": "2026-11-28.unlock_supply_overhang_short.v1",
+  "questions": [
+    {
+      "id": "regime",
+      "type": "choice",
+      "options": [
+        "trending",
+        "mean_reverting",
+        "high_vol",
+        "crisis"
+      ],
+      "prompt": "Which market regime best describes this state?"
+    },
+    {
+      "id": "direction",
+      "type": "choice",
+      "options": [
+        "long",
+        "short",
+        "neutral"
+      ],
+      "prompt": "Over the next 4h, which side has the better expected outcome net of costs?"
+    },
+    {
+      "id": "toxic_flow",
+      "type": "bool",
+      "prompt": "Is recent order flow likely informed/toxic against a new entry?"
+    },
+    {
+      "id": "setup_quality",
+      "type": "score",
+      "min": 0,
+      "max": 3,
+      "prompt": "How well does this state match the setup thesis below?"
+    },
+    {
+      "id": "risk_state",
+      "type": "choice",
+      "options": [
+        "safe",
+        "near_limit",
+        "reduce"
+      ],
+      "prompt": "Given inventory, drawdown and volatility, what is the risk posture?"
+    }
+  ],
+  "thesis": "Short tokens with unlocks >2% of float in the next 14 days, low revenue, and concentrated insider holdings. Only fire when borrow/funding cost is below expected drift; never short into a confirmed buyback or listing catalyst.",
+  "symbol": "basket TBD",
+  "status": "speculative \u2014 December 2026 unlock calendar NOT verified",
+  "gates_owned_by_code": {
+    "min_setup_quality": 2,
+    "min_direction_conf_gt": 0.8,
+    "risk_state": "safe",
+    "toxic_flow": false,
+    "escalate_if": "conf<0.60 or regime==crisis",
+    "kelly_cap": 0.25
+  }
+}

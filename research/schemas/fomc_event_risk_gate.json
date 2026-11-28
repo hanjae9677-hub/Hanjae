@@ -1,0 +1,59 @@
+{
+  "version": "2026-11-28.fomc_event_risk_gate.v1",
+  "questions": [
+    {
+      "id": "regime",
+      "type": "choice",
+      "options": [
+        "trending",
+        "mean_reverting",
+        "high_vol",
+        "crisis"
+      ],
+      "prompt": "Which market regime best describes this state?"
+    },
+    {
+      "id": "direction",
+      "type": "choice",
+      "options": [
+        "long",
+        "short",
+        "neutral"
+      ],
+      "prompt": "Over the next 4h, which side has the better expected outcome net of costs?"
+    },
+    {
+      "id": "toxic_flow",
+      "type": "bool",
+      "prompt": "Is recent order flow likely informed/toxic against a new entry?"
+    },
+    {
+      "id": "setup_quality",
+      "type": "score",
+      "min": 0,
+      "max": 3,
+      "prompt": "How well does this state match the setup thesis below?"
+    },
+    {
+      "id": "risk_state",
+      "type": "choice",
+      "options": [
+        "safe",
+        "near_limit",
+        "reduce"
+      ],
+      "prompt": "Given inventory, drawdown and volatility, what is the risk posture?"
+    }
+  ],
+  "thesis": "Around the FOMC decision (reported Dec 8-9, 2026), treat realized vol spikes as high_vol; setup_quality should be scored 0 within 2h either side of the announcement unless the state shows a clean post-event trend.",
+  "symbol": "all",
+  "status": "risk overlay, not a directional trade",
+  "gates_owned_by_code": {
+    "min_setup_quality": 2,
+    "min_direction_conf_gt": 0.8,
+    "risk_state": "safe",
+    "toxic_flow": false,
+    "escalate_if": "conf<0.60 or regime==crisis",
+    "kelly_cap": 0.25
+  }
+}
