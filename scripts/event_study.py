@@ -1,7 +1,8 @@
 """Which chart "moments" are followed by real upside? Event study on 2h bars.
 
   python3 scripts/event_study.py var-big var-ml
-  python3 scripts/event_study.py var-big var-ml --fresh var-fresh-dydx-2024-11-28
+  python3 scripts/event_study.py var-big var-ml --fresh "var-fresh-dydx-2024-11-28/dydx_crypto/candles.json,var-fresh-dydx-2024-11-28/more/*.json"
+  python3 scripts/event_study.py var-min/15m var-ml --bar 15m --fresh "var-fresh-dydx-15m/2025-01-05/*.json;var-fresh-dydx-15m/2025-04-01/*.json;var-fresh-dydx-15m/2025-08-01/*.json"
 
 Ten common long setups, defined before looking at results (see EVENTS). For every
 event: forward 4h / 12h / 24h log return, the same minus the equal-weight market
@@ -141,8 +142,9 @@ def main():
     print("unconditional raw mean bps", base)
     out = {"events": res, "unconditional_raw_bps": base}
     if a.fresh:
-        paths = glob.glob(os.path.join(a.fresh, "dydx_crypto", "candles.json")) + glob.glob(os.path.join(a.fresh, "more", "*.json"))
-        F = load(paths, "BTC-USD")
+        # groups separated by ";" (loaded separately, e.g. non-adjacent windows), files by ","
+        groups = [[p for pat in g.split(",") for p in sorted(glob.glob(pat))] for g in a.fresh.split(";")]
+        F = pd.concat([load(g, "BTC-USD") for g in groups if g], ignore_index=True)
         out["fresh"] = {ev: measure(F, ev) for ev in evs}
         out["fresh_assets"] = int(F["coin"].nunique())
         for ev in evs:
