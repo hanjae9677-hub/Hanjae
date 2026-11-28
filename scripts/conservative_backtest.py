@@ -13,7 +13,7 @@ from jevtrader.paper_v2 import CFG
 
 src = sys.argv[2]
 import portfolio_v2; portfolio_v2.SRC = src
-B = daily("funding_spread", "top5") * (CFG.b_capital * CFG.b_leverage / 2)
+B = daily("funding_spread_liq_taker", "all") * (CFG.b_capital * CFG.b_leverage / 2)   # BTC/ETH/SOL
 P = td.load(sys.argv[1]); P = P[P.index >= "2020-10-01"]
 W = td.weights(P, "tsmom")
 net, _, _ = td.backtest(P, W)

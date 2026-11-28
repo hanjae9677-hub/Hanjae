@@ -3,9 +3,9 @@ prices and live funding, one step per day. No orders are sent anywhere.
 
 Configuration (fixed before any forward result):
   - 40% of equity stays in cash, never deployed.
-  - B sleeve, 40% of equity: cross-venue funding spread (Hyperliquid vs dYdX), top 5
-    coins, 2x per leg (margin = notional over both legs, so total notional per leg
-    = 40% of equity, 8% per coin). Selection as in scripts/funding_spread.py.
+  - B sleeve, 40% of equity: cross-venue funding spread (Hyperliquid vs dYdX) on the
+    coins with a tradable dYdX book (BTC, ETH, SOL), up to 3, 2x per leg (margin =
+    notional over both legs). Selection as in scripts/funding_spread.py.
   - C sleeve, 20% of equity: TSMOM (tsmom.raw_weights) at a 10% book-vol target
     (half the research setting), Hyperliquid only, at most 2% of equity per coin.
   - Split execution: every change of target is worked in 3 equal daily tranches.
@@ -26,8 +26,9 @@ import numpy as np
 import pandas as pd
 
 LEG_COST = {"hl": 0.00075, "dydx": 0.0015}
-B_COINS = ["BTC", "ETH", "SOL", "DOGE", "LINK", "AVAX", "XRP", "LTC", "ADA", "NEAR", "AAVE", "SUI",
-           "BNB", "UNI", "ARB", "WLD"]
+# Only coins whose dYdX book is tradable: on 2026-11-28 BTC/ETH/SOL had 1.5-4 bps spreads and
+# $0.7-1.1M within 10 bps; every other overlapping coin had 22-282 bps spreads and ~no depth.
+B_COINS = ["BTC", "ETH", "SOL"]
 C_COINS = ["BTC", "ETH", "SOL", "XRP", "DOGE", "ADA", "AVAX", "LINK", "BNB", "LTC", "TRX", "UNI", "AAVE",
            "CRV", "NEAR", "SUI", "HYPE", "ENA", "TAO", "ONDO", "WLD", "ARB", "kPEPE", "ZEC", "XMR"]
 HOUR, DAY = 3_600_000, 86_400_000
@@ -40,7 +41,7 @@ class Config:
     cash_reserve: float = 0.40
     b_capital: float = 0.40
     b_leverage: float = 2.0
-    b_top: int = 5
+    b_top: int = 3
     c_capital: float = 0.20
     c_vol_target: float = 0.10
     c_max_coin: float = 0.02
