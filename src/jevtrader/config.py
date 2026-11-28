@@ -31,6 +31,9 @@ class GateConfig:
     # stop/target in code, not from the model.
     reward_to_risk: float = 1.5
     stop_frac: float = 0.02             # stop distance as fraction of entry
+    # Exits enforced by loop.py on every tick (same barriers the review labels with):
+    # stop at -stop_frac, target at +reward_to_risk*stop_frac, time exit after max_hold_ms.
+    max_hold_ms: int = 4 * 3600 * 1000
 
 
 @dataclass(frozen=True)

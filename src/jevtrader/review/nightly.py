@@ -19,7 +19,7 @@ from collections import defaultdict
 from ..calibration import BinnedCalibrator
 from ..config import GATES
 
-HORIZON_MS = 4 * 3600 * 1000
+HORIZON_MS = GATES.max_hold_ms
 
 
 def load(path: str) -> list[dict]:

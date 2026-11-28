@@ -54,3 +54,44 @@ def test_nightly_review(tmp_path):
 def test_live_off_by_default(monkeypatch):
     monkeypatch.delenv("JEV_LIVE", raising=False)
     assert not live_enabled()
+
+
+def _bracket_agent(tmp_path):
+    from jevtrader.loop import Agent
+    from jevtrader.execution import PaperBroker
+    from jevtrader.risk import RiskManager, KillSwitch
+    from jevtrader.calibration import BinnedCalibrator
+    from jevtrader.jev_client import RuleBasedStub
+    from jevtrader.state_engine import BookUpdate
+    a = Agent(RuleBasedStub(), PaperBroker(10_000), RiskManager(kill=KillSwitch(str(tmp_path / "K"))),
+              BinnedCalibrator(), {"BTC": "t"}, log_path=str(tmp_path / "d.jsonl"))
+    def book(ts, mid):
+        a.engine.on_book(BookUpdate("BTC", ts, ts, ((mid - 0.5, 5.0),), ((mid + 0.5, 5.0),)))
+    return a, book
+
+
+def test_stop_target_and_time_exits(tmp_path):
+    import pytest
+    for move, ts, want in ((-0.021, 60_000, "exit stop"), (+0.031, 60_000, "exit target"),
+                           (0.0, 4 * 3600_000 + 1, "exit time")):
+        a, book = _bracket_agent(tmp_path)
+        book(1, 50_000.0)
+        a.broker.positions["BTC"] = 0.01
+        a.broker.cash -= 500
+        a._track_entry("BTC", 0.0, 0.01, 50_000.0, 1)
+        book(ts, 50_000.0 * (1 + move))
+        rec = a.tick("BTC", ts)
+        assert rec["action"] == "FLATTEN" and rec["reason"].startswith(want), rec["reason"]
+        assert "fill" in rec and abs(a.broker.positions["BTC"]) < 1e-12
+        assert "BTC" not in a.entries
+
+
+def test_entry_tracking_average_and_flip(tmp_path):
+    a, _ = _bracket_agent(tmp_path)
+    a._track_entry("BTC", 0.0, 1.0, 100.0, 1)
+    a._track_entry("BTC", 1.0, 2.0, 110.0, 2)
+    assert a.entries["BTC"] == {"px": 105.0, "ts": 1}
+    a._track_entry("BTC", 2.0, 1.0, 120.0, 3)          # partial reduce keeps entry
+    assert a.entries["BTC"]["px"] == 105.0
+    a._track_entry("BTC", 1.0, -1.0, 90.0, 4)          # flip resets
+    assert a.entries["BTC"] == {"px": 90.0, "ts": 4}

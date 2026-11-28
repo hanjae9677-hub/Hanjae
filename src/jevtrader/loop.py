@@ -2,8 +2,9 @@
 
 Order of authority on every tick:
   1. kill switch / hard limits (risk.py)   - cannot be overridden
-  2. policy gates and sizing (policy.py)   - code
-  3. Jev decision                          - judgment input only
+  2. bracket exits: stop / target / time   - code, before any model call
+  3. policy gates and sizing (policy.py)   - code
+  4. Jev decision                          - judgment input only
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from dataclasses import asdict
 
 from .calendar_gate import CalendarGate
 from .calibration import BinnedCalibrator
+from .config import GATES, GateConfig
 from .escalation import Escalation, EscalationQueue
 from .execution import PaperBroker
 from .jev_client import DEFAULT_SCHEMA, DecisionModel, build_state
@@ -29,7 +31,10 @@ class Agent:
     def __init__(self, model: DecisionModel, broker: PaperBroker, risk: RiskManager,
                  calib: BinnedCalibrator, theses: dict[str, str],
                  schema: dict = DEFAULT_SCHEMA, log_path: str = "var/decisions.jsonl",
-                 calendar: CalendarGate | None = None, overrides_path: str | None = None):
+                 calendar: CalendarGate | None = None, overrides_path: str | None = None,
+                 gates: GateConfig = GATES):
+        self.gates = gates
+        self.entries: dict[str, dict] = {}      # symbol -> {"px": avg entry, "ts": open time}
         self.model, self.broker, self.risk, self.calib = model, broker, risk, calib
         self.calendar = calendar or CalendarGate([])
         self.overrides_path = overrides_path
@@ -81,6 +86,21 @@ class Agent:
                                                       abs(pos), snap["mid"], reduce_only=True),
                                      equity, marks, snap, book, now_ms)
             return self._log(rec)
+
+        # Bracket exits. Sizing assumed a stop at -stop_frac and a target at
+        # +R*stop_frac; these enforce exactly that, plus a time exit.
+        e = self.entries.get(symbol)
+        if pos != 0 and e:
+            g = self.gates
+            r = (snap["mid"] / e["px"] - 1) * (1 if pos > 0 else -1)
+            why = ("stop" if r <= -g.stop_frac else
+                   "target" if r >= g.reward_to_risk * g.stop_frac else
+                   "time" if now_ms - e["ts"] >= g.max_hold_ms else None)
+            if why:
+                rec.update(action="FLATTEN", reason=f"exit {why}: r={r:+.4f}")
+                return self._execute(rec, OrderIntent(symbol, "sell" if pos > 0 else "buy", abs(pos),
+                                                      snap["mid"], reduce_only=True),
+                                     equity, marks, snap, book, now_ms)
 
         # Drift trim: if price moves pushed a position >10% over its cap, cut it
         # back to the cap before anything else. Code rule; no model involved.
@@ -155,7 +175,18 @@ class Agent:
         if v.ok:
             f = self.broker.submit(o, book.bids[0][0], book.asks[0][0], now_ms)
             rec["fill"] = asdict(f)
+            self._track_entry(symbol, pos, self.broker.positions.get(symbol, 0.0), f.price, now_ms)
         return self._log(rec)
+
+    def _track_entry(self, symbol: str, before: float, after: float, px: float, now_ms: int) -> None:
+        """Average entry on adds, unchanged on partial reduces, reset on flips."""
+        e = self.entries.get(symbol)
+        if abs(after) < 1e-12:
+            self.entries.pop(symbol, None)
+        elif e is None or before == 0 or (before > 0) != (after > 0):
+            self.entries[symbol] = {"px": px, "ts": now_ms}
+        elif abs(after) > abs(before):
+            e["px"] = (e["px"] * abs(before) + px * (abs(after) - abs(before))) / abs(after)
 
     def _log(self, rec: dict) -> dict:
         with open(self.log_path, "a") as fh:
