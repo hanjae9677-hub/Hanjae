@@ -20,7 +20,8 @@ Capital: both legs need margin; at 5x on each venue that is ~0.4x notional.
 import argparse, glob, json, os
 import numpy as np, pandas as pd
 
-HL_LEG, DY_LEG = 0.00075, 0.0015
+HL_LEG = float(os.environ.get("SPREAD_HL_LEG", 0.00075))   # taker 4.5 + 3 slippage; maker ~1.5 + 2
+DY_LEG = float(os.environ.get("SPREAD_DY_LEG", 0.0015))    # taker 5 + 10 slippage; maker ~1 + 3
 RT = 2 * (HL_LEG + DY_LEG)                 # in + out, both legs
 HURDLE = RT / 2
 HOUR, WEEK = 3_600_000, 7 * 86_400_000
@@ -37,6 +38,9 @@ def load(hl_dir, dy_dir):
         t = os.path.basename(p)[:-5]; coin = t.split("-")[0]
         hp = os.path.join(hl_dir, coin + ".json")
         if not os.path.exists(hp):
+            continue
+        only = os.environ.get("SPREAD_COINS")
+        if only and coin not in only.split(","):
             continue
         h = hourly(json.load(open(hp))["funding"]); d = hourly(json.load(open(p)))
         idx = h.index.intersection(d.index)
@@ -85,6 +89,7 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument("hl"); ap.add_argument("dydx"); ap.add_argument("out")
     ap.add_argument("--tag", default="last")
     a = ap.parse_args()
+    print(f"costs per leg-trade: HL {HL_LEG*1e4:.1f} bps, dYdX {DY_LEG*1e4:.1f} bps")
     diffs = load(a.hl, a.dydx)
     stats = {c: {"mean_diff_apr_pct": round(v.mean() * 8760 * 100, 2), "abs_mean_apr_pct": round(v.abs().mean() * 8760 * 100, 2)}
              for c, v in diffs.items()}

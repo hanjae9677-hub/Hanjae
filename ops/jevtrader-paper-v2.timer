@@ -1,0 +1,9 @@
+[Unit]
+Description=Run the jev-trader v2 paper step daily at 00:23 UTC
+
+[Timer]
+OnCalendar=*-*-* 00:23:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

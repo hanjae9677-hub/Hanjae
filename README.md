@@ -37,3 +37,16 @@ touch var/KILL
 4. Jev's answer: judgment input only.
 
 See `docs/BUILD_PLAN.md` for phases and status, and `research/regime-and-setups.md` for the market research.
+
+## Conservative v2 paper run
+
+Forward paper test of strategy v2 (docs/STRATEGY_V2.md) on live prices and funding, no
+real orders: 40% cash, 40% Hyperliquid/dYdX funding spread, 20% TSMOM, 3-day split
+entries, 5% drawdown stop. One step per day:
+
+    PYTHONPATH=src python3 scripts/paper_v2_step.py var/paper
+    python3 scripts/build_paper_report.py var/paper var/paper/report.html
+
+On a server: install ops/jevtrader-paper-v2.{service,timer} (daily 00:23 UTC). The book
+started on 2026-11-28 is kept on the `paper-v2` branch (paper/); copy paper/state.json
+and paper/backtest.json to var/paper/ to continue it.
