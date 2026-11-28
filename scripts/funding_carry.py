@@ -23,8 +23,8 @@ perp margin at 5x), so return on capital is about 1/1.2 of the figures.
 import argparse, glob, json, os
 import numpy as np, pandas as pd
 
-LEG_COST = 0.0008            # 5 bps fee + 3 bps slippage per leg per trade
-ENTRY_HURDLE = 0.0016        # weekly funding must beat half the round trip
+LEG_COST = float(os.environ.get("CARRY_LEG_COST", 0.0008))   # avg per leg per trade (default 5 fee + 3 slippage)
+ENTRY_HURDLE = 2 * LEG_COST  # weekly funding must beat half the round trip
 HOUR, WEEK = 3_600_000, 7 * 86_400_000
 
 
