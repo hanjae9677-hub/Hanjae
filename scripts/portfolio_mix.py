@@ -21,6 +21,17 @@ scale = (0.20 / vol).clip(upper=1.0).shift(1).fillna(0.0)
 vt = (net * scale)[net.index >= "2021-01-01"]
 res = {"tsmom_vt20": {"all": td.stats(vt), "by_year": {str(y): td.stats(vt[vt.index.year == y]) for y in sorted(set(vt.index.year))},
                       "avg_exposure": round(float(scale[scale.index >= "2021-01-01"].mean()), 2)}}
+# Same book under the system's hard limits: per-symbol 10%, gross 30% (config.RISK).
+W = td.weights(P, "tsmom")
+Wv = W.mul(scale, axis=0).clip(-0.0999, 0.0999)
+g = Wv.abs().sum(axis=1)
+Wc = Wv.mul((0.2997 / g).clip(upper=1.0).fillna(1.0), axis=0)
+netc, _, _ = td.backtest(P, Wc)
+netc = netc[netc.index >= "2021-01-01"]
+res["tsmom_vt20_capped"] = {"all": td.stats(netc), "by_year": {str(y): td.stats(netc[netc.index.year == y]) for y in sorted(set(netc.index.year))}}
+print("tsmom vt20 + hard caps (10%/30%):", res["tsmom_vt20_capped"]["all"], {y: v["return_pct"] for y, v in res["tsmom_vt20_capped"]["by_year"].items()})
+res["equity"] = {"tsmom_vt20": [[str(t.date()), round(float(v), 4)] for t, v in (1 + vt).cumprod().iloc[::7].items()],
+                 "tsmom_vt20_capped": [[str(t.date()), round(float(v), 4)] for t, v in (1 + netc).cumprod().iloc[::7].items()]}
 print("tsmom vol-target 20%:", res["tsmom_vt20"]["all"], {y: v["return_pct"] for y, v in res["tsmom_vt20"]["by_year"].items()}, "avg exposure", res["tsmom_vt20"]["avg_exposure"])
 # weekly mix with carry
 wk = []
