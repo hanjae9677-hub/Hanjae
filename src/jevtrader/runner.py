@@ -1,4 +1,6 @@
-"""24/7 paper-trading runner on live Hyperliquid data.
+"""24/7 paper-trading runner on live Hyperliquid or dYdX data.
+
+  python -m jevtrader.runner --venue dydx --coins BTC-USD,ETH-USD --stub
 
   python -m jevtrader.runner                 # Jev if TYPESAFE_API_KEY is set, else stub
   python -m jevtrader.runner --stub --minutes 5
@@ -38,7 +40,8 @@ def load_theses(schema_dir: Path = ROOT / "research" / "schemas") -> dict[str, s
     return out
 
 
-def build_agent(log_dir: str = "var", use_stub: bool = False, cash: float = 10_000.0) -> Agent:
+def build_agent(log_dir: str = "var", use_stub: bool = False, cash: float = 10_000.0,
+                walk_book: bool = False) -> Agent:
     os.makedirs(log_dir, exist_ok=True)
     if use_stub or not os.environ.get("TYPESAFE_API_KEY"):
         model = RuleBasedStub()
@@ -52,7 +55,7 @@ def build_agent(log_dir: str = "var", use_stub: bool = False, cash: float = 10_0
     risk = RiskManager(kill=KillSwitch(os.path.join(log_dir, "KILL")))
     return Agent(model, PaperBroker(cash), risk, calib, load_theses(),
                  log_path=os.path.join(log_dir, "decisions.jsonl"), calendar=cal,
-                 overrides_path=os.path.join(log_dir, "overrides.json"))
+                 overrides_path=os.path.join(log_dir, "overrides.json"), walk_book=walk_book)
 
 
 def _utc_day(ms: int) -> str:
@@ -60,9 +63,13 @@ def _utc_day(ms: int) -> str:
 
 
 def run(agent: Agent, coins: list[str], interval_s: float, minutes: float | None,
-        log_dir: str) -> dict:
-    from .venues.hyperliquid import HyperliquidFeed
-    feed = HyperliquidFeed(coins)
+        log_dir: str, venue: str = "hyperliquid") -> dict:
+    if venue == "dydx":
+        from .venues.dydx import DydxFeed
+        feed = DydxFeed(coins)
+    else:
+        from .venues.hyperliquid import HyperliquidFeed
+        feed = HyperliquidFeed(coins)
     end = time.time() + minutes * 60 if minutes else float("inf")
     day = _utc_day(int(time.time() * 1000))
     stats = {"ticks": 0, "errors": 0, "actions": {}}
@@ -103,13 +110,17 @@ def main() -> None:
     ap.add_argument("--minutes", type=float, default=None, help="stop after N minutes")
     ap.add_argument("--stub", action="store_true", help="use the rule-based stub, not Jev")
     ap.add_argument("--var", default="var")
+    ap.add_argument("--venue", default="hyperliquid", choices=["hyperliquid", "dydx"])
     a = ap.parse_args()
     if os.environ.get("JEV_LIVE") == "1":
         sys.exit("Live order routing is not implemented. Unset JEV_LIVE to paper trade.")
-    agent = build_agent(a.var, a.stub)
+    agent = build_agent(a.var, a.stub, walk_book=True)
     coins = a.coins.split(",") if a.coins else sorted(agent.theses)
-    print(f"model={type(agent.model).__name__} coins={coins} interval={a.interval}s", flush=True)
-    print(json.dumps(run(agent, coins, a.interval, a.minutes, a.var)))
+    for c in coins:                  # BTC-USD falls back to the BTC thesis, else generic
+        agent.theses.setdefault(c, agent.theses.get(c.split("-")[0],
+                                f"{c}: short-horizon momentum confirmed by order flow"))
+    print(f"venue={a.venue} model={type(agent.model).__name__} coins={coins} interval={a.interval}s", flush=True)
+    print(json.dumps(run(agent, coins, a.interval, a.minutes, a.var, a.venue)))
 
 
 if __name__ == "__main__":

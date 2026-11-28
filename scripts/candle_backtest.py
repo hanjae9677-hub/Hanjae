@@ -30,6 +30,8 @@ SUITE = {
     "us_equities": ["xyz:SP500", "xyz:XYZ100", "xyz:NVDA"],
 }
 MS = {"1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000}
+DYDX_RES = {"1m": "1MIN", "5m": "5MINS", "15m": "15MINS", "1h": "1HOUR"}
+DYDX_SUITE = {"dydx_crypto": ["BTC-USD", "ETH-USD", "SOL-USD"]}
 
 
 def post(body):
@@ -43,9 +45,31 @@ def post(body):
     raise RuntimeError("fetch failed")
 
 
-def fetch(coins, interval, start, end, cache):
+def fetch_dydx(coins, interval, start, end):
+    """dYdX candles mapped to Hyperliquid's shape. The book mid is the candle's
+    orderbookMidPriceClose (trades are sparse on dYdX, so last-trade close lags)."""
+    from jevtrader.venues import dydx
+    out = {}
+    for c in coins:
+        rows = []
+        for k in dydx.candles(c, DYDX_RES[interval], start, end):
+            t = dydx.iso_ms(k["startedAt"])
+            mid = float(k.get("orderbookMidPriceClose") or k["close"])
+            rows.append({"t": t, "T": t + MS[interval] - 1, "o": k["open"], "h": k["high"],
+                         "l": k["low"], "c": mid, "tc": k["close"], "v": k["baseTokenVolume"]})
+        b = dydx.parse_book(dydx._get(f"/orderbooks/perpetualMarket/{c}"), c, 0)
+        bid, ask = b.bids[0][0], b.asks[0][0]
+        out[c] = {"candles": rows, "spread": max(0.5e-4, (ask - bid) / ((ask + bid) / 2))}
+    return out
+
+
+def fetch(coins, interval, start, end, cache, venue="hyperliquid"):
     if os.path.exists(cache):
         return json.load(open(cache))
+    if venue == "dydx":
+        out = fetch_dydx(coins, interval, start, end)
+        json.dump(out, open(cache, "w"))
+        return out
     out, step = {}, MS[interval] * 4000
     for c in coins:
         rows, t = {}, start
@@ -62,12 +86,12 @@ def fetch(coins, interval, start, end, cache):
     return out
 
 
-def run(out, coins, days, interval):
+def run(out, coins, days, interval, venue="hyperliquid"):
     os.makedirs(out, exist_ok=True)
     bar = MS[interval]
     end = int(time.time() // (bar / 1000) * bar)
     start = end - int(days * 86_400_000)
-    data = fetch(coins, interval, start, end, f"{out}/candles.json")
+    data = fetch(coins, interval, start, end, f"{out}/candles.json", venue)
     for f in ("calibrator.json", "DEMO_NOTICE.json"):
         open(f"{out}/{f}", "w").write(open(os.path.join(ROOT, "var-demo", f)).read())
     if os.path.exists(f"{out}/decisions.jsonl"):
@@ -83,7 +107,8 @@ def run(out, coins, days, interval):
         for k in data[c]["candles"]:
             T = int(k["T"]) + 1
             _, h, l, cl, v = (float(k[x]) for x in "ohlcv")
-            frac = (cl - l) / (h - l) if h > l else 0.5
+            tc = float(k.get("tc", cl))     # last-trade close for the flow proxy; cl is the book mid
+            frac = (tc - l) / (h - l) if h > l else 0.5
             if v > 0:
                 if frac > 0: events.append((T - 2, 0, Trade(c, T - 2, T - 2, cl, v * frac, True)))
                 if frac < 1: events.append((T - 1, 0, Trade(c, T - 1, T - 1, cl, v * (1 - frac), False)))
@@ -116,7 +141,7 @@ def run(out, coins, days, interval):
             k = r["reason"].split(":")[0][5:]; exits[k] = exits.get(k, 0) + 1
     cs = {c: data[c]["candles"] for c in coins}
     res = {
-        "coins": coins, "interval": interval, "start": start, "end": end,
+        "coins": coins, "interval": interval, "venue": venue, "start": start, "end": end,
         "bars": {c: len(v) for c, v in cs.items()},
         "first_bar": {c: int(v[0]["t"]) for c, v in cs.items()},
         "spread_bps": {c: round(data[c]["spread"] * 1e4, 2) for c in coins},
@@ -141,15 +166,17 @@ def main():
     ap.add_argument("--days", type=float, default=30)
     ap.add_argument("--interval", default="15m", choices=list(MS))
     ap.add_argument("--suite", action="store_true")
+    ap.add_argument("--venue", default="hyperliquid", choices=["hyperliquid", "dydx"])
     a = ap.parse_args()
     if a.suite:
-        allres = {name: run(os.path.join(a.out, name), coins, a.days, a.interval)
-                  for name, coins in SUITE.items()}
+        suite = DYDX_SUITE if a.venue == "dydx" else SUITE
+        allres = {name: run(os.path.join(a.out, name), coins, a.days, a.interval, a.venue)
+                  for name, coins in suite.items()}
         json.dump(allres, open(os.path.join(a.out, "suite.json"), "w"), indent=1)
         for n, r in allres.items():
             print(n, r["equity"], r["max_dd"], r["entries"], r["exits"], r["brier"], r["bars"])
     else:
-        print(json.dumps(run(a.out, a.coins.split(","), a.days, a.interval), indent=1))
+        print(json.dumps(run(a.out, a.coins.split(","), a.days, a.interval, a.venue), indent=1))
 
 
 if __name__ == "__main__":

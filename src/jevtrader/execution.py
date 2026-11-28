@@ -26,14 +26,32 @@ class PaperBroker:
         self.cash = cash
         self.positions: dict[str, float] = {}
 
-    def submit(self, o: OrderIntent, best_bid: float, best_ask: float, ts_ms: int) -> Fill:
+    def submit(self, o: OrderIntent, best_bid: float, best_ask: float, ts_ms: int,
+               levels: tuple | None = None) -> Fill:
+        """levels: the opposite side of the book [(px, size), ...]. When given, the
+        order walks the visible book (VWAP) and only the visible size fills."""
         slip = COSTS.slippage_bps / 1e4
-        px = best_ask * (1 + slip) if o.side == "buy" else best_bid * (1 - slip)
-        fee = abs(o.qty * px) * COSTS.taker_fee_bps / 1e4
-        signed = o.qty if o.side == "buy" else -o.qty
+        qty = o.qty
+        if levels:
+            left, cost = o.qty, 0.0
+            for lpx, lsz in levels:
+                take = min(left, lsz)
+                cost += take * lpx
+                left -= take
+                if left <= 1e-12:
+                    break
+            qty = o.qty - max(left, 0.0)
+            if qty <= 0:
+                raise ValueError("no visible liquidity")
+            touch = cost / qty
+        else:
+            touch = best_ask if o.side == "buy" else best_bid
+        px = touch * (1 + slip) if o.side == "buy" else touch * (1 - slip)
+        fee = abs(qty * px) * COSTS.taker_fee_bps / 1e4
+        signed = qty if o.side == "buy" else -qty
         self.positions[o.symbol] = self.positions.get(o.symbol, 0.0) + signed
         self.cash -= signed * px + fee
-        return Fill(o.symbol, o.side, o.qty, px, fee, ts_ms)
+        return Fill(o.symbol, o.side, qty, px, fee, ts_ms)
 
     def equity(self, marks: dict[str, float]) -> float:
         return self.cash + sum(q * marks.get(s, 0.0) for s, q in self.positions.items())

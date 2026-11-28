@@ -250,3 +250,24 @@ def test_target_position_flips_without_dust(tmp_path):
     q = ag.broker.positions["BTC"]
     mid = r3["snap"]["mid"]
     assert q < 0 and abs(abs(q) * mid / ag.broker.equity({"BTC": mid}) - 0.05) < 0.002   # clean flip to -5%
+
+
+def test_dydx_parsing_and_dedupe():
+    from jevtrader.venues import dydx
+    raw = {"bids": [{"price": "99", "size": "1"}, {"price": "100", "size": "2"}],
+           "asks": [{"price": "102", "size": "1"}, {"price": "101", "size": "0.5"}]}
+    b = dydx.parse_book(raw, "BTC-USD", 5)
+    assert b.bids[0] == (100.0, 2.0) and b.asks[0] == (101.0, 0.5) and b.event_ts_ms == 5
+    t = dydx.parse_trades({"trades": [{"id": "a", "side": "SELL", "size": "0.1", "price": "100",
+                                       "createdAt": "2026-11-28T16:35:48.151Z"}]}, "BTC-USD", 9)
+    assert t[0].aggressor_buy is False and t[0].event_ts_ms == 1795883748151
+
+
+def test_paper_broker_walks_book_and_partially_fills():
+    from jevtrader.execution import PaperBroker
+    from jevtrader.risk import OrderIntent
+    br = PaperBroker(10_000)
+    f = br.submit(OrderIntent("X", "buy", 3.0, 100), 99, 100, 1, levels=((100, 1.0), (102, 1.0)))
+    assert abs(f.qty - 2.0) < 1e-12                       # only visible size fills
+    assert abs(f.price / (1 + 3e-4) - 101.0) < 1e-9       # VWAP of the two levels, plus slippage
+    assert abs(br.positions["X"] - 2.0) < 1e-12

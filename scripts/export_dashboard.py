@@ -6,10 +6,12 @@ from datetime import datetime, timezone
 
 SRC, OUT = sys.argv[1], sys.argv[2]
 CODE = open(os.path.abspath(__file__)).read()
-CLASSES = {"crypto": "가상화폐", "gold_commodities": "금·원자재", "korea": "한국 주식", "us_equities": "미국 주식"}
+CLASSES = {"crypto": "가상화폐", "gold_commodities": "금·원자재", "korea": "한국 주식", "us_equities": "미국 주식",
+           "dydx_crypto": "dYdX 가상화폐"}
 NAMES = {"BTC": "비트코인", "ETH": "이더리움", "HYPE": "하이퍼리퀴드", "xyz:GOLD": "금", "xyz:SILVER": "은",
          "xyz:CL": "WTI 원유", "xyz:KR200": "코스피200", "xyz:SMSN": "삼성전자", "xyz:SKHX": "SK하이닉스",
-         "xyz:SP500": "S&P 500", "xyz:XYZ100": "나스닥100", "xyz:NVDA": "엔비디아"}
+         "xyz:SP500": "S&P 500", "xyz:XYZ100": "나스닥100", "xyz:NVDA": "엔비디아",
+         "BTC-USD": "비트코인 (dYdX)", "ETH-USD": "이더리움 (dYdX)", "SOL-USD": "솔라나 (dYdX)"}
 iso = lambda ms: datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
 CASH = 10_000.0
 
@@ -27,6 +29,8 @@ def why(reason, action):
 summary, symbols, trades, equity = [], [], [], []
 for cls, label in CLASSES.items():
     d = os.path.join(SRC, cls)
+    if not os.path.exists(f"{d}/result.json"):
+        continue
     res = json.load(open(f"{d}/result.json"))
     recs = [json.loads(l) for l in open(f"{d}/decisions.jsonl")]
     last_px = {}
@@ -92,7 +96,8 @@ for cls, label in CLASSES.items():
                     "win_rate": round(w_all / n_all * 100, 1) if n_all else None, "fees": res["fees"],
                     "brier": round(res["brier"], 3),
                     "buy_hold_avg_pct": round(sum(res["buy_hold"].values()) / len(res["buy_hold"]) * 100, 2),
-                    "kill_switch": "발동" if res["killed"] else "없음"})
+                    "kill_switch": "발동" if res["killed"] else "없음",
+                    "venue": "dYdX" if res.get("venue") == "dydx" else "Hyperliquid"})
     curve = json.load(open(f"{d}/equity.json"))
     last_h = None
     for ts, v in curve:

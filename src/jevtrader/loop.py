@@ -32,8 +32,9 @@ class Agent:
                  calib: BinnedCalibrator, theses: dict[str, str],
                  schema: dict = DEFAULT_SCHEMA, log_path: str = "var/decisions.jsonl",
                  calendar: CalendarGate | None = None, overrides_path: str | None = None,
-                 gates: GateConfig = GATES):
+                 gates: GateConfig = GATES, walk_book: bool = False):
         self.gates = gates
+        self.walk_book = walk_book
         self.entries: dict[str, dict] = {}      # symbol -> {"px": avg entry, "ts": open time}
         self.model, self.broker, self.risk, self.calib = model, broker, risk, calib
         self.calendar = calendar or CalendarGate([])
@@ -173,7 +174,10 @@ class Agent:
                                     snapshot_age_ms=snap["age_ms"], now_ms=now_ms)
         rec["risk"] = {"ok": v.ok, "reasons": v.reasons}
         if v.ok:
-            f = self.broker.submit(o, book.bids[0][0], book.asks[0][0], now_ms)
+            lv = (book.asks if o.side == "buy" else book.bids) if self.walk_book else None
+            f = self.broker.submit(o, book.bids[0][0], book.asks[0][0], now_ms, lv)
+            if f.qty < o.qty * 0.999:
+                rec["partial"] = {"wanted": o.qty, "filled": f.qty}
             rec["fill"] = asdict(f)
             self._track_entry(symbol, pos, self.broker.positions.get(symbol, 0.0), f.price, now_ms)
         return self._log(rec)
