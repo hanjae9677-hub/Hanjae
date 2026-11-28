@@ -185,7 +185,8 @@ function render() {
   const V = [
     ['ok', '펀딩비 캐리 (A)', `연 ${co.top10.apr_pct.toFixed(1)}%`, `처음 보는 연도, 상위 10개. 최근 연도 ${cl.top10.apr_pct.toFixed(1)}%. 최대 낙폭 0.4% 미만. 현물은 다른 거래소 필요.`],
     ['warn', '일봉 추세추종 TSMOM (C)', `연 ${vt.by_year['2025'].return_pct.toFixed(0)}% (2025)`, `변동성 20% 목표. 2023~2026 매년 플러스, 최대 낙폭 ${vt.all.max_dd_pct.toFixed(0)}%. 시스템 한도 적용 시 2024~26년 +${cap.by_year['2024'].return_pct.toFixed(0)}/+${cap.by_year['2025'].return_pct.toFixed(0)}/+${cap.by_year['2026'].return_pct.toFixed(0)}%.`],
-    ['warn', '거래소 간 펀딩비 차익 (B)', D.spread_last ? `연 ${D.spread_last.top5.apr_pct.toFixed(1)}%` : '—', D.spread_is_preview ? '7개 코인 예비 결과. 전체·처음 보는 연도 검증 진행 중.' : '선물끼리라 지금 시스템(Hyperliquid+dYdX)으로 가능.'],
+    ['warn', '거래소 간 펀딩비 차익 (B)', D.spread_old && D.spread_last ? `연 ${D.spread_old.top5.apr_pct.toFixed(1)}% / ${D.spread_last.top5.apr_pct.toFixed(1)}%` : '—',
+      D.spread_is_preview ? '7개 코인 예비 결과. 전체·처음 보는 연도 검증 진행 중.' : `처음 보는 연도 / 최근 연도, 상위 5개(명목 기준). 두 해 모두 플러스지만 작고, 최근 연도 앞 절반은 ${f2(D.spread_last.top5.H1_pct)}%. 지금 시스템으로 바로 가능.`],
     ['bad', '차트 신호·보조지표 (방향 예측)', '통과 0개', '매수 신호 10가지 × 3개 봉, 지표 28개 학습 모델, 종목 간 비교 모두 비용 후 손실.'],
     ['bad', '거래소 간 가격 차익 (D)', '불가', '가격 차이 중간값 약 5bps, 왕복 비용 25~30bps.'],
   ];
@@ -257,7 +258,7 @@ function render() {
     'TSMOM 모의 운영: 코드와 오늘의 목표 포지션은 준비됐습니다. 주 1회 리밸런싱을 모의로 몇 주 돌려 실제 체결과 비교하는 것을 권합니다.',
     '리스크 한도: 지금 한도(총 노출 30%, 낙폭 15%에서 정지)에서는 TSMOM 수익이 연구 결과의 약 1/3이고, 2023년에는 낙폭 15%를 넘어 정지했을 것입니다. 한도를 바꿀지는 직접 정하실 부분입니다.',
     '펀딩비 캐리: 현물을 살 거래소 계좌가 필요합니다(Hyperliquid 현물은 유동성이 거의 없음). 어느 거래소를 쓸지 정해 주시면 그쪽 시세·주문 연결을 만들 수 있습니다.',
-    '거래소 간 펀딩비 차익: 지금 시스템으로 가능하지만 예비 결과가 연 2~3%로 작습니다. 전체 데이터 검증 후 다시 보고합니다.',
+    `거래소 간 펀딩비 차익: 지금 시스템(Hyperliquid+dYdX)으로 바로 가능합니다. 명목 기준 연 ${D.spread_old.top5.apr_pct.toFixed(1)}%(처음 보는 연도), ${D.spread_last.top5.apr_pct.toFixed(1)}%(최근 연도)로 작지만 두 해 모두 플러스였습니다. 증거금이 명목의 약 40%라 자본 대비로는 약 2.5배지만, 급등락 때 한쪽 청산 위험을 관리해야 합니다.`,
     '실제 주문: 아직 어떤 전략도 실제 돈으로 돌리지 않았습니다. 실거래는 지갑 서명 기능과 별도 승인이 필요합니다.'
   ].forEach((s) => { const li = document.createElement('li'); li.textContent = s; ol.appendChild(li); }); nb.appendChild(ol);
 }

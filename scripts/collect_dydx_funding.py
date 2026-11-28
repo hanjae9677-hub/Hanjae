@@ -13,7 +13,8 @@ END = int(datetime.strptime(sys.argv[2], "%Y-%m-%d").timestamp() * 1000) if len(
 COINS = ["BTC", "ETH", "SOL", "DOGE", "LINK", "AVAX", "XRP", "LTC", "ADA", "NEAR", "AAVE", "SUI",
          "BNB", "BCH", "DOT", "UNI", "ARB", "OP", "APT", "INJ", "TIA", "SEI", "WLD", "PEPE"]
 start = END - 366 * 86_400_000
-for c in COINS:
+ONLY = os.environ.get("COINS")
+for c in (ONLY.split(",") if ONLY else COINS):
     t = f"{c}-USD"; p = os.path.join(out, t + ".json")
     if os.path.exists(p):
         continue
