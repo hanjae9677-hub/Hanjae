@@ -4,7 +4,8 @@
 
 Sources (daily returns on capital):
   A carry      spot long + perp short, top 10, maker on the perp leg (funding_carry_maker_*), / 1.2
-  B spread     HL vs dYdX perps, top 5, maker both legs (funding_spread_maker_*), 2x per leg -> / 1.0
+  B spread     HL vs dYdX perps on BTC/ETH/SOL only (other coins' dYdX books are not tradable),
+               maker both legs (funding_spread_liq_maker_*), 2x per leg -> / 1.0
   C trend      TSMOM, 20% book-vol target
   D bab        beta-neutral long low-beta / short high-beta, 20% book-vol target (majors universe)
   H hlp        Hyperliquid HLP vault (deposit USDC), from the vault's pnl / account value history
@@ -59,7 +60,7 @@ def hlp_daily(path):
 def main():
     daily_dir, src, scratch, hlp = sys.argv[1:5]
     A = series(os.path.join(scratch, "funding_carry_maker_{}.json"), "top10", 1.2)
-    B = series(os.path.join(scratch, "funding_spread_maker_{}.json"), "top5", 1.0)
+    B = series(os.path.join(scratch, "funding_spread_liq_maker_{}.json"), "all", 1.0)   # BTC/ETH/SOL only
     P = td.load(daily_dir); P = P[P.index >= "2020-06-01"]
     C, _, _ = td.backtest(P, da.vt(P, td.weights(P, "tsmom"), 0.20))
     Pm = P[MAJORS]; D, _, _ = td.backtest(Pm, da.vt(Pm, _bab(Pm), 0.20))

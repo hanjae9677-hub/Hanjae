@@ -1,7 +1,8 @@
 """Forward paper run of strategy v3, "stable, current system" profile
 (scripts/portfolio_v3.py): everything here runs on Hyperliquid + dYdX, no outside venue.
 
-  45% B  cross-venue funding spread, top 5, 2x per leg, limit (maker) execution costs
+  45% B  cross-venue funding spread on BTC/ETH/SOL (the only coins with a tradable dYdX
+         book), up to 3, 2x per leg, limit (maker) execution costs
   30% H  Hyperliquid HLP vault deposit (return = vault pnl / account value between steps)
   10% C  TSMOM at a 20% book-vol target, scaled to the sleeve
    5% D  BAB (beta-neutral long low-beta / short high-beta majors), 20% vol target, scaled
@@ -31,7 +32,7 @@ class Config3:
     equity0: float = 10_000.0
     b_capital: float = 0.45
     b_leverage: float = 2.0
-    b_top: int = 5
+    b_top: int = 3
     h_capital: float = 0.30
     c_capital: float = 0.10
     c_vol_target: float = 0.20

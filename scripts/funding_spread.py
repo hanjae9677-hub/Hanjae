@@ -39,6 +39,9 @@ def load(hl_dir, dy_dir):
         hp = os.path.join(hl_dir, coin + ".json")
         if not os.path.exists(hp):
             continue
+        only = os.environ.get("SPREAD_COINS")
+        if only and coin not in only.split(","):
+            continue
         h = hourly(json.load(open(hp))["funding"]); d = hourly(json.load(open(p)))
         idx = h.index.intersection(d.index)
         if len(idx) > 24 * 60:
