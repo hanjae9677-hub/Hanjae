@@ -114,6 +114,6 @@ function render() {
 }
 render(); let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 150); });
 </script></body></html>"""
-title = "jev-trader v3 모의 운영 (안정형)" if v3 else "jev-trader 보수형 모의 운영"
+title = "jev-trader v3.1 모의 운영 (안정형)" if v3 else "jev-trader 보수형 모의 운영"
 open(out, "w").write(HTML.replace("__TITLE__", title).replace("__DATA__", json.dumps(data, ensure_ascii=False)))
 print("wrote", out)

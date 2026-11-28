@@ -28,6 +28,10 @@ PROFILES = {
     "안정형 (+현물 거래소)": {"A": 0.35, "B": 0.30, "C": 0.10, "D": 0.05, "H": 0.15, "cash": 0.05},
     "균형형 (+현물 거래소)": {"A": 0.30, "B": 0.25, "C": 0.25, "D": 0.10, "H": 0.10},
     "HLP만": {"H": 1.0},
+    # after the liquidity check showed B is weak (BTC/ETH/SOL only: ~2-6%/yr), weight moved
+    # from B to HLP and cash; chosen after seeing that, so read as a risk choice, not an optimum
+    "안정형 v3.1 (현재 시스템)": {"B": 0.20, "C": 0.15, "D": 0.05, "H": 0.40, "cash": 0.20},
+    "균형형 v3.1 (현재 시스템)": {"B": 0.15, "C": 0.30, "D": 0.05, "H": 0.40, "cash": 0.10},
 }
 
 
