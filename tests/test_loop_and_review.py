@@ -70,11 +70,12 @@ def _bracket_agent(tmp_path):
     return a, book
 
 
-def test_stop_target_and_time_exits(tmp_path):
-    import pytest
-    for move, ts, want in ((-0.021, 60_000, "exit stop"), (+0.031, 60_000, "exit target"),
-                           (0.0, 4 * 3600_000 + 1, "exit time")):
+def test_stop_target_and_optional_time_exits(tmp_path):
+    import dataclasses
+    for move, ts, want, hold in ((-0.021, 60_000, "exit stop", None), (+0.031, 60_000, "exit target", None),
+                                 (0.0, 4 * 3600_000 + 1, "exit time", 4 * 3600_000)):
         a, book = _bracket_agent(tmp_path)
+        a.gates = dataclasses.replace(a.gates, max_hold_ms=hold)
         book(1, 50_000.0)
         a.broker.positions["BTC"] = 0.01
         a.broker.cash -= 500
@@ -84,6 +85,17 @@ def test_stop_target_and_time_exits(tmp_path):
         assert rec["action"] == "FLATTEN" and rec["reason"].startswith(want), rec["reason"]
         assert "fill" in rec and abs(a.broker.positions["BTC"]) < 1e-12
         assert "BTC" not in a.entries
+
+
+def test_no_time_exit_by_default(tmp_path):
+    a, book = _bracket_agent(tmp_path)
+    assert a.gates.max_hold_ms is None
+    book(1, 50_000.0)
+    a.broker.positions["BTC"] = 0.01; a.broker.cash -= 500
+    a._track_entry("BTC", 0.0, 0.01, 50_000.0, 1)
+    book(30 * 24 * 3600_000, 50_000.0)              # a month later, price unchanged
+    rec = a.tick("BTC", 30 * 24 * 3600_000)
+    assert not rec["reason"].startswith("exit")
 
 
 def test_entry_tracking_average_and_flip(tmp_path):
@@ -130,3 +142,37 @@ def test_edge_guard_pause_doubles_on_repeat(tmp_path):
             a._track_trip("BTC", _fill("BTC", "sell", 1, 99), 0.0, 0)
         ends.append(a.paused_until["BTC"])
     assert ends == [base, 2 * base, 4 * base, 8 * base, 8 * base]
+
+
+def test_exit_check_only_exits(tmp_path):
+    a, book = _bracket_agent(tmp_path)
+    book(1, 50_000.0)
+    assert a.exit_check("BTC", 1) is None                     # flat: nothing to do
+    a.broker.positions["BTC"] = 0.01; a.broker.cash -= 500
+    a._track_entry("BTC", 0.0, 0.01, 50_000.0, 1)
+    book(2, 49_800.0)
+    assert a.exit_check("BTC", 2) is None                     # inside the bracket
+    book(3, 48_990.0)
+    rec = a.exit_check("BTC", 3)
+    assert rec["action"] == "FLATTEN" and rec["reason"].startswith("exit stop")
+    assert abs(a.broker.positions["BTC"]) < 1e-12
+
+
+def test_opposite_signal_can_be_ignored(tmp_path):
+    import dataclasses
+    from jevtrader.policy import Action
+    import jevtrader.loop as loop_mod
+    a, book = _bracket_agent(tmp_path)
+    a.gates = dataclasses.replace(a.gates, exit_on_opposite=False)
+    for i in range(6):
+        book(i * 60_000, 50_000.0)
+    a.broker.positions["BTC"] = 0.01; a.broker.cash -= 500
+    a._track_entry("BTC", 0.0, 0.01, 50_000.0, 0)
+    orig = loop_mod.decide
+    loop_mod.decide = lambda d, c, **kw: Action("TRADE", "sell", 0.05, "x")
+    try:
+        rec = a.tick("BTC", 5 * 60_000)
+    finally:
+        loop_mod.decide = orig
+    assert rec["action"] == "HOLD" and rec["reason"].startswith("opposite signal ignored")
+    assert a.broker.positions["BTC"] == 0.01

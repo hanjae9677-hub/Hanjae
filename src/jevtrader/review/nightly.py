@@ -19,7 +19,7 @@ from collections import defaultdict
 from ..calibration import BinnedCalibrator
 from ..config import GATES
 
-HORIZON_MS = GATES.max_hold_ms
+HORIZON_MS = GATES.max_hold_ms or GATES.label_horizon_ms
 
 
 def load(path: str) -> list[dict]:
@@ -54,16 +54,20 @@ def label_outcomes(recs: list[dict], horizon_ms: int = HORIZON_MS) -> list[dict]
         if not d or d["direction"] == "neutral":
             continue
         series = by_sym[r["sym"]]
-        end = [m for ts, m in series if ts >= r["ts"] + horizon_ms]
-        if not end:
-            continue
         long = d["direction"] == "long"
         entry = r["snap"]["mid"]
-        ret = end[0] / entry - 1
-        dir_won = ret > 0 if long else ret < 0
         path = [m for ts, m in series if r["ts"] < ts <= r["ts"] + horizon_ms]
         hit = _barrier(path, entry, long)
-        won = hit if hit is not None else dir_won
+        if hit is not None:                   # stop or target reached: label now
+            won = hit
+            ret = next(m for m in path if _barrier([m], entry, long) is not None) / entry - 1
+        else:                                 # neither: wait for the horizon
+            end = [m for ts, m in series if ts >= r["ts"] + horizon_ms]
+            if not end:
+                continue
+            ret = end[0] / entry - 1
+            won = ret > 0 if long else ret < 0
+        dir_won = ret > 0 if long else ret < 0
         out.append({"p": d["direction_p"][d["direction"]], "won": won, "dir_won": dir_won, "ret": ret,
                     "traded": "fill" in r, "action": r["action"], "reason": r.get("reason", "")})
     return out

@@ -32,11 +32,20 @@ class GateConfig:
     reward_to_risk: float = 1.5
     stop_frac: float = 0.02             # stop distance as fraction of entry
     # Exits enforced by loop.py on every tick (same barriers the review labels with):
-    # stop at -stop_frac, target at +reward_to_risk*stop_frac, time exit after max_hold_ms.
-    max_hold_ms: int = 4 * 3600 * 1000
+    # stop at -stop_frac, target at +reward_to_risk*stop_frac. max_hold_ms=None means
+    # no time exit: a position closes only at its stop, its target, an opposite
+    # signal or a risk rule. (A 4h time exit was removed 2026-11-28: most of those
+    # exits closed near flat and only paid costs.)
+    max_hold_ms: int | None = None
+    # How long the review waits for a decision's stop/target before labeling it by
+    # the return so far (also caps time-exit-free labels in backtests).
+    label_horizon_ms: int = 7 * 24 * 3600 * 1000
     # Anti-churn: an opposite signal only flattens (no one-order flip), and no new
     # entry on a symbol for reentry_cooldown_ms after any exit.
     reentry_cooldown_ms: int = 60 * 60 * 1000
+    # False: while a position is open, an opposite signal is ignored and only the
+    # stop/target (or risk rules) close it.
+    exit_on_opposite: bool = True
     # Edge guard: if the last edge_guard_trips round trips on a symbol lost money in
     # total (net of fees), pause new entries there, then start a fresh window. Each
     # repeat doubles the pause (7, 14, 28, 56 days max); a profitable window resets

@@ -6,8 +6,9 @@
 1. In-sample (IS, first 2/3): run the stand-in model with the no-edge calibrator
    (it logs a decision every bar but cannot trade), for both signal directions.
 2. For each bracket (stop, reward:risk, max hold) label every IS decision by what
-   a trade would have done (target first = win, stop first = loss, time-out = a
-   fractional win from its return) and fit the calibrator from those outcomes.
+   a trade would have done, using bar highs/lows (target first = win, stop first
+   or both in one bar = loss, time-out = a fractional win from its return) and fit
+   the calibrator from those outcomes. Simulated exits are intrabar too.
    No win rate is assumed anywhere.
 3. Simulate every config on IS with its fitted calibrator; pick the best config
    by IS net P&L: one global config, and separately one per asset class.
@@ -25,18 +26,24 @@ from jevtrader.config import GATES  # noqa: E402
 from jevtrader.jev_client import RuleBasedStub  # noqa: E402
 from jevtrader.runner import build_agent  # noqa: E402
 from jevtrader.state_engine import BookUpdate, StateEngine, Trade  # noqa: E402
+from candle_backtest import intrabar_exit  # noqa: E402
 
 import argparse
 _ap = argparse.ArgumentParser()
 _ap.add_argument("out"); _ap.add_argument("--data", default="var-6m")
 _ap.add_argument("--dydx", default="var-6m-dydx"); _ap.add_argument("--bar", default="1h", choices=["1h", "2h"])
+_ap.add_argument("--with-time-exit", action="store_true")
 ARGS = _ap.parse_args() if __name__ == "__main__" else _ap.parse_args(["_"])
 CLASSES = {c: f"{ARGS.data}/{c}" for c in ("crypto", "gold_commodities", "korea", "us_equities")}
 CLASSES["dydx_crypto"] = f"{ARGS.dydx}/dydx_crypto"
 BAR = {"1h": 3_600_000, "2h": 7_200_000}[ARGS.bar]
+if ARGS.with_time_exit:
+    GRID["hold_h"] = [None, 4, 12, 24]
 HOUR = 3_600_000
 GRID = {"direction": ["momentum", "contrarian"], "conf": [0.80, 0.90],
-        "bracket": [(0.02, 1.5), (0.03, 2.0), (0.015, 2.0)], "hold_h": [4, 12, 24]}
+        "bracket": [(0.02, 1.5), (0.03, 2.0), (0.015, 2.0), (0.05, 2.0)], "hold_h": [None],
+        "opposite": [True, False]}    # exit on an opposite signal, or ignore it
+# hold_h None = no time exit (the default since 2026-11-28); --with-time-exit adds 4/12/24h.
 
 
 class Contrarian:
@@ -55,7 +62,8 @@ def load(cls):
     for c, v in data.items():
         for k in v["candles"]:
             T = int(k["T"]) + 1
-            _, h, l, cl, vol = (float(k[x]) for x in "ohlcv")
+            o, h, l, cl, vol = (float(k[x]) for x in "ohlcv")
+            ev.append((T - 3, 2, (c, o, h, l, v["spread"])))
             tc = float(k.get("tc", cl)); frac = (tc - l) / (h - l) if h > l else 0.5
             if vol > 0:
                 if frac > 0: ev.append((T - 2, 0, Trade(c, T - 2, T - 2, cl, vol * frac, True)))
@@ -70,7 +78,8 @@ def load(cls):
 def gates(cfg):
     stop, rr = cfg["bracket"]
     return dataclasses.replace(GATES, min_direction_conf=cfg["conf"], stop_frac=stop,
-                               reward_to_risk=rr, max_hold_ms=cfg["hold_h"] * HOUR)
+                               reward_to_risk=rr, max_hold_ms=cfg["hold_h"] * HOUR if cfg["hold_h"] else None,
+                               exit_on_opposite=cfg.get("opposite", True))
 
 
 def sim(cls, cfg, calib, t0, t1, log_dir):
@@ -90,6 +99,10 @@ def sim(cls, cfg, calib, t0, t1, log_dir):
             continue
         if kind == 0:
             ag.engine.on_trade(e); continue
+        if kind == 2:
+            if ts >= t0:
+                intrabar_exit(ag, *e[:4], ts, e[4])
+            continue
         ag.engine.on_book(e)
         if ts < t0:
             continue
@@ -104,39 +117,48 @@ def sim(cls, cfg, calib, t0, t1, log_dir):
             "fills": fills, "killed": ag.risk.kill.tripped}
 
 
-def label_and_fit(log_path, cfg):
-    """Fit a calibrator from what each logged decision would have done as a trade."""
-    stop, rr = cfg["bracket"]; hold = cfg["hold_h"] * HOUR
-    recs = [json.loads(l) for l in open(log_path)]
-    ser = {}
-    for r in recs:
-        ser.setdefault(r["sym"], ([], []))
-        ser[r["sym"]][0].append(r["ts"]); ser[r["sym"]][1].append(r["snap"]["mid"])
+def label_and_fit(log_path, cfg, cls):
+    """Fit a calibrator from what each logged decision would have done as a trade,
+    walking the following bars' open/high/low like intrabar_exit does."""
+    stop, rr = cfg["bracket"]
+    hold = cfg["hold_h"] * HOUR if cfg["hold_h"] else GATES.label_horizon_ms
+    data = json.load(open(os.path.join(ROOT, CLASSES[cls], "candles.json")))
+    bars = {c: [(int(k["T"]) + 1, float(k["o"]), float(k["h"]), float(k["l"]), float(k["c"]))
+                for k in v["candles"]] for c, v in data.items()}
+    ends = {c: [b[0] for b in v] for c, v in bars.items()}
     cal = BinnedCalibrator(prior_p=1 / (1 + rr))
     n = 0
-    for r in recs:
+    for line in open(log_path):
+        r = json.loads(line)
         d = r.get("decision")
-        if not d or d["direction"] == "neutral":
+        if not d or d["direction"] == "neutral" or r.get("exit_check"):
             continue
-        ts, mids = ser[r["sym"]]
-        j = bisect.bisect_right(ts, r["ts"]); entry = r["snap"]["mid"]; sgn = 1 if d["direction"] == "long" else -1
-        w, k = None, j
-        while k < len(ts) and ts[k] <= r["ts"] + hold:
-            x = sgn * (mids[k] / entry - 1)
-            if x >= rr * stop: w = 1.0; break
-            if x <= -stop: w = 0.0; break
-            k += 1
+        b, T = bars[r["sym"]], ends[r["sym"]]
+        k = bisect.bisect_right(T, r["ts"])
+        entry, lng = r["snap"]["mid"], d["direction"] == "long"
+        up, dn = (entry * (1 + rr * stop), entry * (1 - stop)) if lng else (entry * (1 + stop), entry * (1 - rr * stop))
+        w, last = None, None
+        while k < len(b) and b[k][0] <= r["ts"] + hold:
+            _, o, h, l, c = b[k]
+            if lng:
+                w = 0.0 if (o <= dn or l <= dn) else 1.0 if (o >= up or h >= up) else None
+            else:
+                w = 0.0 if (o >= up or h >= up) else 1.0 if (o <= dn or l <= dn) else None
+            if w is not None:
+                break
+            last = c; k += 1
         if w is None:
-            if k >= len(ts): continue             # horizon not reached: unlabeled
-            x = sgn * (mids[k - 1] / entry - 1) / stop      # time-out return in units of risk
-            w = min(1.0, max(0.0, (x + 1) / (rr + 1)))      # same EV as a binary bet
+            if k >= len(b) or last is None:
+                continue                         # horizon not reached: unlabeled
+            x = ((last / entry - 1) * (1 if lng else -1)) / stop
+            w = min(1.0, max(0.0, (x + 1) / (rr + 1)))
         i = cal._bin(d["direction_p"][d["direction"]])
         cal.counts[i] += 1; cal.wins[i] += w; n += 1
     return cal, n
 
 
 def cfg_key(c):
-    return f'{c["direction"]}|conf{c["conf"]}|stop{c["bracket"][0]}|rr{c["bracket"][1]}|hold{c["hold_h"]}h'
+    return f'{c["direction"]}|conf{c["conf"]}|stop{c["bracket"][0]}|rr{c["bracket"][1]}|hold{c["hold_h"] or "none"}|opp{"exit" if c.get("opposite", True) else "ignore"}'
 
 
 def job(args):
@@ -154,7 +176,7 @@ def main():
     split = start + (end - start) * 2 // 3
     print("IS", start, "->", split, " OOS", split, "->", end, flush=True)
     # 1. decision logs per class and direction (no-edge calibrator: no trades)
-    base_jobs = [(c, {"direction": d, "conf": 0.8, "bracket": (0.02, 1.5), "hold_h": 4},
+    base_jobs = [(c, {"direction": d, "conf": 0.8, "bracket": (0.02, 1.5), "hold_h": None},
                   out, start, split, BinnedCalibrator().dump(), f"base_{d}") for c in CLASSES for d in GRID["direction"]]
     with Pool(4) as p:
         p.map(job, base_jobs)
@@ -166,9 +188,9 @@ def main():
             k = (c, cfg["direction"], cfg["bracket"], cfg["hold_h"])
             if k in cals: continue
             base = os.path.join(out, f"base_{cfg['direction']}", c,
-                                cfg_key({"direction": cfg["direction"], "conf": 0.8, "bracket": (0.02, 1.5), "hold_h": 4}).replace("|", "_"),
+                                cfg_key({"direction": cfg["direction"], "conf": 0.8, "bracket": (0.02, 1.5), "hold_h": None}).replace("|", "_"),
                                 "decisions.jsonl")
-            cals[k], nlab[k] = label_and_fit(base, cfg)
+            cals[k], nlab[k] = label_and_fit(base, cfg, c)
     # 3. IS simulation of every config
     jobs = [(c, cfg, out, start, split, cals[(c, cfg["direction"], cfg["bracket"], cfg["hold_h"])].dump(), "is")
             for c in CLASSES for cfg in cfgs]
@@ -188,8 +210,8 @@ def main():
         for tag, k in (("oos_global", best_global), ("oos_perclass", best_per[c])):
             cfg = by_key[k]
             oos_jobs.append((c, cfg, out, split, end, cals[(c, cfg["direction"], cfg["bracket"], cfg["hold_h"])].dump(), tag))
-        cfg = {"direction": "momentum", "conf": 0.8, "bracket": (0.02, 1.5), "hold_h": 4}   # current settings
-        oos_jobs.append((c, cfg, out, split, end, cals[(c, "momentum", (0.02, 1.5), 4)].dump(), "oos_current"))
+        cfg = {"direction": "momentum", "conf": 0.8, "bracket": (0.02, 1.5), "hold_h": None}   # current settings
+        oos_jobs.append((c, cfg, out, split, end, cals[(c, "momentum", (0.02, 1.5), None)].dump(), "oos_current"))
     with Pool(4) as p:
         oos = p.map(job, oos_jobs)
     OOS = {}

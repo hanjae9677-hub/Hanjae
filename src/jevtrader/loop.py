@@ -2,7 +2,7 @@
 
 Order of authority on every tick:
   1. kill switch / hard limits (risk.py)   - cannot be overridden
-  2. bracket exits: stop / target / time   - code, before any model call
+  2. bracket exits: stop / target (+ optional time) - code, before any model call
   3. policy gates and sizing (policy.py)   - code
   4. Jev decision                          - judgment input only
 """
@@ -70,6 +70,47 @@ class Agent:
         """Call at the UTC day boundary: resets the daily-loss reference."""
         self.day_start = self.broker.equity(self._marks())
 
+    def exit_check(self, symbol: str, now_ms: int) -> dict | None:
+        """Exit-only pass: kill switch and stop/target, no model call. Cheap enough
+        to run on every price update between model ticks, so stops fill near
+        their level instead of at the next decision. Returns the record if it
+        acted, else None (nothing logged)."""
+        pos = self.broker.positions.get(symbol, 0.0)
+        if pos == 0 or symbol not in self.entries:
+            return None
+        marks = self._marks()
+        equity = self.broker.equity(marks)
+        self.peak = max(self.peak, equity)
+        acct = AccountState(equity, self.peak, self.day_start, dict(self.broker.positions))
+        snap = self.engine.snapshot(symbol, now_ms, acct)
+        rec: dict = {"ts": now_ms, "sym": symbol, "snap": snap, "schema": self.schema["version"],
+                     "exit_check": True}
+        book = self.engine.symbols[symbol].book
+        self.risk.check_account(equity, self.peak, self.day_start)
+        if self.risk.kill.tripped:
+            rec.update(action="FLATTEN", reason=f"kill switch: {self.risk.kill.reason}")
+            return self._execute(rec, OrderIntent(symbol, "sell" if pos > 0 else "buy", abs(pos),
+                                                  snap["mid"], reduce_only=True),
+                                 equity, marks, snap, book, now_ms)
+        return self._bracket(rec, symbol, pos, snap, equity, marks, book, now_ms)
+
+    def _bracket(self, rec, symbol, pos, snap, equity, marks, book, now_ms) -> dict | None:
+        """Stop at -stop_frac, target at +R*stop_frac, optional time exit."""
+        e = self.entries.get(symbol)
+        if pos == 0 or not e:
+            return None
+        g = self.gates
+        r = (snap["mid"] / e["px"] - 1) * (1 if pos > 0 else -1)
+        why = ("stop" if r <= -g.stop_frac else
+               "target" if r >= g.reward_to_risk * g.stop_frac else
+               "time" if g.max_hold_ms and now_ms - e["ts"] >= g.max_hold_ms else None)
+        if not why:
+            return None
+        rec.update(action="FLATTEN", reason=f"exit {why}: r={r:+.4f}")
+        return self._execute(rec, OrderIntent(symbol, "sell" if pos > 0 else "buy", abs(pos),
+                                              snap["mid"], reduce_only=True),
+                             equity, marks, snap, book, now_ms)
+
     def tick(self, symbol: str, now_ms: int) -> dict:
         marks = self._marks()
         equity = self.broker.equity(marks)
@@ -94,19 +135,10 @@ class Agent:
             return self._log(rec)
 
         # Bracket exits. Sizing assumed a stop at -stop_frac and a target at
-        # +R*stop_frac; these enforce exactly that, plus a time exit.
-        e = self.entries.get(symbol)
-        if pos != 0 and e:
-            g = self.gates
-            r = (snap["mid"] / e["px"] - 1) * (1 if pos > 0 else -1)
-            why = ("stop" if r <= -g.stop_frac else
-                   "target" if r >= g.reward_to_risk * g.stop_frac else
-                   "time" if now_ms - e["ts"] >= g.max_hold_ms else None)
-            if why:
-                rec.update(action="FLATTEN", reason=f"exit {why}: r={r:+.4f}")
-                return self._execute(rec, OrderIntent(symbol, "sell" if pos > 0 else "buy", abs(pos),
-                                                      snap["mid"], reduce_only=True),
-                                     equity, marks, snap, book, now_ms)
+        # +R*stop_frac; these enforce exactly that.
+        done = self._bracket(rec, symbol, pos, snap, equity, marks, book, now_ms)
+        if done is not None:
+            return done
 
         # Drift trim: if price moves pushed a position >10% over its cap, cut it
         # back to the cap before anything else. Code rule; no model involved.
@@ -144,8 +176,11 @@ class Agent:
         if act.kind == "FLATTEN" and pos != 0:
             o = OrderIntent(symbol, "sell" if pos > 0 else "buy", abs(pos), snap["mid"], reduce_only=True)
         elif act.kind == "TRADE" and pos != 0 and (pos > 0) != (act.side == "buy"):
-            # Opposite signal: flatten only. Flipping in one order paid a round trip
-            # on every whipsaw; re-entry waits for the cooldown below.
+            # Opposite signal: flatten only (never flip in one order), or ignore it
+            # and let the bracket close the trade when exit_on_opposite is off.
+            if not self.gates.exit_on_opposite:
+                rec.update(action="HOLD", reason=f"opposite signal ignored ({act.reason})")
+                return self._log(rec)
             rec.update(action="FLATTEN", reason=f"opposite signal ({act.reason})")
             o = OrderIntent(symbol, "sell" if pos > 0 else "buy", abs(pos), snap["mid"], reduce_only=True)
         elif act.kind == "TRADE":

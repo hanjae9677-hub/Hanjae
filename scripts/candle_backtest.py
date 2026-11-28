@@ -45,6 +45,32 @@ def post(body):
     raise RuntimeError("fetch failed")
 
 
+def intrabar_exit(ag, sym, o, h, l, ts, spread):
+    """Stops/targets inside a bar, as a live agent (exit_check every few seconds)
+    or a resting stop order would see them: gap through at the open fills at the
+    open; otherwise at the barrier. If a bar crosses both, the stop is assumed
+    first (conservative). Only exits; no model call."""
+    pos, e = ag.broker.positions.get(sym, 0.0), ag.entries.get(sym)
+    if not pos or not e:
+        return None
+    s, R, px0 = ag.gates.stop_frac, ag.gates.reward_to_risk, e["px"]
+    eps = 1e-9
+    if pos > 0:
+        stop, tgt = px0 * (1 - s), px0 * (1 + R * s)
+        x = (o if o <= stop or o >= tgt else stop * (1 - eps) if l <= stop
+             else tgt * (1 + eps) if h >= tgt else None)
+    else:
+        stop, tgt = px0 * (1 + s), px0 * (1 - R * s)
+        x = (o if o >= stop or o <= tgt else stop * (1 + eps) if h >= stop
+             else tgt * (1 - eps) if l <= tgt else None)
+    if x is None:
+        return None
+    hs = x * spread / 2
+    ag.engine.on_book(BookUpdate(sym, ts, ts, tuple((x - hs - i * hs, 1.0) for i in range(5)),
+                                 tuple((x + hs + i * hs, 1.0) for i in range(5))))
+    return ag.exit_check(sym, ts)
+
+
 def fetch_dydx(coins, interval, start, end):
     """dYdX candles mapped to Hyperliquid's shape. The book mid is the candle's
     orderbookMidPriceClose (trades are sparse on dYdX, so last-trade close lags)."""
@@ -98,7 +124,7 @@ def fetch(coins, interval, start, end, cache, venue="hyperliquid"):
     return out
 
 
-def run(out, coins, days, interval, venue="hyperliquid", auto_reset=False, demo_calib=False):
+def run(out, coins, days, interval, venue="hyperliquid", auto_reset=False, demo_calib=False, intrabar=True):
     os.makedirs(out, exist_ok=True)
     bar = MS[interval]
     end = int(time.time() // (bar / 1000) * bar)
@@ -121,8 +147,10 @@ def run(out, coins, days, interval, venue="hyperliquid", auto_reset=False, demo_
     for c in coins:
         for k in data[c]["candles"]:
             T = int(k["T"]) + 1
-            _, h, l, cl, v = (float(k[x]) for x in "ohlcv")
+            o, h, l, cl, v = (float(k[x]) for x in "ohlcv")
             tc = float(k.get("tc", cl))     # last-trade close for the flow proxy; cl is the book mid
+            if intrabar:
+                events.append((T - 3, 2, (c, o, h, l, data[c]["spread"])))
             frac = (tc - l) / (h - l) if h > l else 0.5
             if v > 0:
                 if frac > 0: events.append((T - 2, 0, Trade(c, T - 2, T - 2, cl, v * frac, True)))
@@ -153,6 +181,8 @@ def run(out, coins, days, interval, venue="hyperliquid", auto_reset=False, demo_
         day = ts // 86_400_000
         if kind == 0:
             agent.engine.on_trade(e); continue
+        if kind == 2:
+            intrabar_exit(agent, *e[:4], ts, e[4]); continue
         agent.engine.on_book(e)
         agent.tick(e.symbol, ts)
         if ts != last_ts:
@@ -169,7 +199,7 @@ def run(out, coins, days, interval, venue="hyperliquid", auto_reset=False, demo_
             k = r["reason"].split(":")[0][5:]; exits[k] = exits.get(k, 0) + 1
     cs = {c: data[c]["candles"] for c in coins}
     res = {
-        "coins": coins, "interval": interval, "venue": venue, "start": start, "end": end,
+        "coins": coins, "interval": interval, "venue": venue, "intrabar": intrabar, "start": start, "end": end,
         "bars": {c: len(v) for c, v in cs.items()},
         "first_bar": {c: int(v[0]["t"]) for c, v in cs.items()},
         "spread_bps": {c: round(data[c]["spread"] * 1e4, 2) for c in coins},
@@ -198,18 +228,20 @@ def main():
     ap.add_argument("--demo-calib", action="store_true",
                     help="ASSUMPTION: use the demo calibrator (60%% win rate, not measured). "
                          "Default is the no-edge calibrator, which trades only with measured edge.")
+    ap.add_argument("--close-only", action="store_true",
+                    help="check stops/targets only at bar closes (the old, pessimistic model)")
     ap.add_argument("--auto-reset", action="store_true",
                     help="ASSUMPTION: operator resumes after every halt the next UTC day")
     a = ap.parse_args()
     if a.suite:
         suite = DYDX_SUITE if a.venue == "dydx" else SUITE
-        allres = {name: run(os.path.join(a.out, name), coins, a.days, a.interval, a.venue, a.auto_reset, a.demo_calib)
+        allres = {name: run(os.path.join(a.out, name), coins, a.days, a.interval, a.venue, a.auto_reset, a.demo_calib, not a.close_only)
                   for name, coins in suite.items()}
         json.dump(allres, open(os.path.join(a.out, "suite.json"), "w"), indent=1)
         for n, r in allres.items():
             print(n, r["equity"], r["max_dd"], r["entries"], r["exits"], r["brier"], r["bars"])
     else:
-        print(json.dumps(run(a.out, a.coins.split(","), a.days, a.interval, a.venue, a.auto_reset, a.demo_calib), indent=1))
+        print(json.dumps(run(a.out, a.coins.split(","), a.days, a.interval, a.venue, a.auto_reset, a.demo_calib, not a.close_only), indent=1))
 
 
 if __name__ == "__main__":
