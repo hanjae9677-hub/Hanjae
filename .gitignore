@@ -4,3 +4,4 @@ var/
 var-*/
 *.KILL
 .env
+var-daily-live/
