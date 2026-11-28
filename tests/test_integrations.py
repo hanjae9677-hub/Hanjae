@@ -239,7 +239,7 @@ def test_opposite_signal_flattens_then_cools_down(tmp_path):
     seq = iter([Action("TRADE", "buy", 0.05, "x"), Action("TRADE", "buy", 0.05, "x"),
                 Action("TRADE", "sell", 0.05, "x"), Action("TRADE", "sell", 0.05, "x")])
     orig = loop_mod.decide
-    loop_mod.decide = lambda d, c: next(seq)
+    loop_mod.decide = lambda d, c, **kw: next(seq)
     try:
         t = 39 * 60_000 + 10
         r1 = ag.tick("BTC", t); r2 = ag.tick("BTC", t + 1)

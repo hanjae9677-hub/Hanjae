@@ -126,7 +126,7 @@ class Agent:
             return self._log(rec)
         rec["decision"] = asdict(d)
 
-        act = decide(d, self.calib)
+        act = decide(d, self.calib, g=self.gates)
         # Code-level overlays can only make the action more conservative.
         ev = self.calendar.blackout(symbol, now_ms)
         ov = self._override(symbol, now_ms)
