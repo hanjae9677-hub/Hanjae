@@ -29,8 +29,8 @@ SUITE = {
     "korea": ["xyz:KR200", "xyz:SMSN", "xyz:SKHX"],
     "us_equities": ["xyz:SP500", "xyz:XYZ100", "xyz:NVDA"],
 }
-MS = {"1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000}
-DYDX_RES = {"1m": "1MIN", "5m": "5MINS", "15m": "15MINS", "1h": "1HOUR"}
+MS = {"1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000, "2h": 7_200_000}
+DYDX_RES = {"1m": "1MIN", "5m": "5MINS", "15m": "15MINS", "1h": "1HOUR", "2h": "1HOUR"}  # 2h: built from 1h
 DYDX_SUITE = {"dydx_crypto": ["BTC-USD", "ETH-USD", "SOL-USD"]}
 
 
@@ -50,13 +50,25 @@ def fetch_dydx(coins, interval, start, end):
     orderbookMidPriceClose (trades are sparse on dYdX, so last-trade close lags)."""
     from jevtrader.venues import dydx
     out = {}
+    src_ms = 3_600_000 if interval == "2h" else MS[interval]
     for c in coins:
         rows = []
         for k in dydx.candles(c, DYDX_RES[interval], start, end):
             t = dydx.iso_ms(k["startedAt"])
             mid = float(k.get("orderbookMidPriceClose") or k["close"])
-            rows.append({"t": t, "T": t + MS[interval] - 1, "o": k["open"], "h": k["high"],
+            rows.append({"t": t, "T": t + src_ms - 1, "o": k["open"], "h": k["high"],
                          "l": k["low"], "c": mid, "tc": k["close"], "v": k["baseTokenVolume"]})
+        if src_ms != MS[interval]:              # aggregate 1h -> 2h buckets
+            agg = {}
+            for r in rows:
+                b = r["t"] // MS[interval] * MS[interval]
+                a = agg.get(b)
+                if a is None:
+                    agg[b] = {**r, "t": b, "T": b + MS[interval] - 1}
+                else:
+                    a.update(h=str(max(float(a["h"]), float(r["h"]))), l=str(min(float(a["l"]), float(r["l"]))),
+                             c=r["c"], tc=r["tc"], v=str(float(a["v"]) + float(r["v"])))
+            rows = [agg[b] for b in sorted(agg)]
         b = dydx.parse_book(dydx._get(f"/orderbooks/perpetualMarket/{c}"), c, 0)
         bid, ask = b.bids[0][0], b.asks[0][0]
         out[c] = {"candles": rows, "spread": max(0.5e-4, (ask - bid) / ((ask + bid) / 2))}

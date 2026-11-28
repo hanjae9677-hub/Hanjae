@@ -1,6 +1,7 @@
 """Walk-forward search: tune on the first months, test once on held-out months.
 
-  python3 scripts/walk_forward.py var-wf            # uses cached var-6m* candles
+  python3 scripts/walk_forward.py var-wf                                  # 6 months, 1h
+  python3 scripts/walk_forward.py var-wf-1y --data var-1y --dydx var-1y-dydx --bar 2h   # 1 year
 
 1. In-sample (IS, first 2/3): run the stand-in model with the no-edge calibrator
    (it logs a decision every bar but cannot trade), for both signal directions.
@@ -25,10 +26,15 @@ from jevtrader.jev_client import RuleBasedStub  # noqa: E402
 from jevtrader.runner import build_agent  # noqa: E402
 from jevtrader.state_engine import BookUpdate, StateEngine, Trade  # noqa: E402
 
-CLASSES = {"crypto": "var-6m/crypto", "gold_commodities": "var-6m/gold_commodities",
-           "korea": "var-6m/korea", "us_equities": "var-6m/us_equities",
-           "dydx_crypto": "var-6m-dydx/dydx_crypto"}
-BAR = 3_600_000
+import argparse
+_ap = argparse.ArgumentParser()
+_ap.add_argument("out"); _ap.add_argument("--data", default="var-6m")
+_ap.add_argument("--dydx", default="var-6m-dydx"); _ap.add_argument("--bar", default="1h", choices=["1h", "2h"])
+ARGS = _ap.parse_args() if __name__ == "__main__" else _ap.parse_args(["_"])
+CLASSES = {c: f"{ARGS.data}/{c}" for c in ("crypto", "gold_commodities", "korea", "us_equities")}
+CLASSES["dydx_crypto"] = f"{ARGS.dydx}/dydx_crypto"
+BAR = {"1h": 3_600_000, "2h": 7_200_000}[ARGS.bar]
+HOUR = 3_600_000
 GRID = {"direction": ["momentum", "contrarian"], "conf": [0.80, 0.90],
         "bracket": [(0.02, 1.5), (0.03, 2.0), (0.015, 2.0)], "hold_h": [4, 12, 24]}
 
@@ -64,7 +70,7 @@ def load(cls):
 def gates(cfg):
     stop, rr = cfg["bracket"]
     return dataclasses.replace(GATES, min_direction_conf=cfg["conf"], stop_frac=stop,
-                               reward_to_risk=rr, max_hold_ms=cfg["hold_h"] * BAR)
+                               reward_to_risk=rr, max_hold_ms=cfg["hold_h"] * HOUR)
 
 
 def sim(cls, cfg, calib, t0, t1, log_dir):
@@ -100,7 +106,7 @@ def sim(cls, cfg, calib, t0, t1, log_dir):
 
 def label_and_fit(log_path, cfg):
     """Fit a calibrator from what each logged decision would have done as a trade."""
-    stop, rr = cfg["bracket"]; hold = cfg["hold_h"] * BAR
+    stop, rr = cfg["bracket"]; hold = cfg["hold_h"] * HOUR
     recs = [json.loads(l) for l in open(log_path)]
     ser = {}
     for r in recs:
@@ -141,7 +147,7 @@ def job(args):
 
 
 def main():
-    out = sys.argv[1]
+    out = ARGS.out
     os.makedirs(out, exist_ok=True)
     _, ev = load("crypto")
     start, end = ev[0][0], ev[-1][0]
