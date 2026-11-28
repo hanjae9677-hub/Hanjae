@@ -15,8 +15,13 @@ jev-trader/
 │   ├── escalation.py      # deep-review queue; can only narrow behaviour
 │   ├── execution.py       # paper broker; live needs env flag + approval file
 │   ├── loop.py            # tick: snapshot -> Jev -> policy -> risk -> fill -> log
-│   └── review/nightly.py  # Brier, reliability, misses, slippage, proposal
-├── tests/                 # 29 tests, all passing
+│   ├── calendar_gate.py   # event blackouts (FOMC, unlocks), hard rule
+│   ├── backtest.py        # record Hyperliquid tape / replay via Agent.tick
+│   ├── runner.py          # 24/7 paper runner, heartbeat, day rollover
+│   ├── venues/hyperliquid.py  # public market data (no order routing)
+│   └── review/            # nightly.py (calibration) + deep.py (Claude escalations)
+├── ops/                   # systemd units, nightly timer, healthcheck, env example
+├── tests/                 # 42 tests, all passing
 ├── research/regime-and-setups.md
 ├── research/schemas/*.json  # one compiled Jev schema per candidate
 └── docs/BUILD_PLAN.md
@@ -33,17 +38,20 @@ jev-trader/
 - **Status:** done (see module docstrings).
 
 ## Phase 3: Plan. Gate: backlog approved
-Ordered backlog of what is still missing:
-1. Verify the Jev wire format against docs.typesafe.ai. Fix `_to_request`/`_from_response` and record a fixture response in `tests/fixtures/jev_response.json`.
-2. Exchange adapter (`src/jevtrader/venues/<venue>.py`): websocket book and trades, REST orders, reduce-only, and server-side stop orders as a second line of defence.
-3. Event calendar gate (`src/jevtrader/calendar_gate.py`) for FOMC and unlock windows (C4, C5).
-4. Backtest harness on recorded L2 data (`src/jevtrader/backtest.py`), reusing `Agent.tick` so replay matches live.
-5. Deep-review worker (`src/jevtrader/review/deep.py`) that reads `var/escalations.jsonl`, calls the Claude Messages API, and writes `hold|reduce|pause_symbol|resume`.
-6. Process supervision: systemd unit or container healthcheck, heartbeat, and alerting on kill-switch trips.
+| # | Item | Status |
+|---|---|---|
+| 1 | Jev wire format verified against docs.typesafe.ai (`POST /v1/systemone`, choice/score/noul) | **Done.** `jev_client.py`, fixture test in `tests/test_integrations.py`. Model pinned to `jev-1.14.0` |
+| 2 | Exchange adapter: Hyperliquid public market data | **Done** (`venues/hyperliquid.py`). Order routing is **not** built: it needs EIP-712 wallet signing and is a separate gated phase |
+| 3 | Event calendar gate, enforced in code | **Done** (`calendar_gate.py`, `research/events.json`: FOMC Dec 9). Unlock events still to be added from Tokenomist |
+| 4 | Record and replay through the live `Agent.tick` | **Done** (`backtest.py record/replay`) |
+| 5 | Deep-review worker (Claude, structured output, fails safe to hold) | **Done** (`review/deep.py`). Needs `ANTHROPIC_API_KEY` to give real verdicts |
+| 6 | Supervision: systemd units, nightly timer, heartbeat, healthcheck | **Done** (`ops/`) |
+| 7 | Live order routing + exchange-side stop orders | Not started: requires an operator decision and a funded wallet |
 
 ## Phase 4: Test-first build. Gate: tests green, no limit reachable by the model
-- Done: `tests/test_state_engine.py` (causality, crossed books, token budget), `tests/test_policy.py` (every gate, strict 0.80, quarter-Kelly math, costs killing the edge, no size without calibration evidence), `tests/test_risk.py` (caps, latched kill, reduce-only under kill, manual kill file, rate limit), `tests/test_loop_and_review.py` (600-tick simulation stays within caps, a model exception leads to hold, nightly report, live off by default).
-- Run: `cd jev-trader && python3 -m pytest -q`
+- 42 tests passing: `PYTHONPATH=src python3 -m pytest -q`.
+- Coverage: causality and token budget; every policy gate and the quarter-Kelly math; hard limits and the latched kill switch; flatten-on-kill in the loop; calendar blackout; deep-review pause and fail-safe; Jev reply parsing and rejection; Hyperliquid parsers; replay through the live path; nightly report.
+- Live smoke test (2026-11-28): 4 minutes on real Hyperliquid BTC and HYPE data with the stub model. 30 ticks, 0 errors, 0 trades (correct: the calibrator has no evidence yet), 10 escalations, all resolved to hold.
 
 ## Phase 5: Review. Gate: second reviewer signs off
 - Checklist: grep for any limit read from model output (there must be none); confirm `Decision.validate()` runs before policy; confirm all timestamps follow `event_ts <= as_of` and `recv_ts <= as_of`; confirm costs are counted in Kelly; confirm the kill switch latches.

@@ -33,8 +33,9 @@ def decide(d: Decision, calib: BinnedCalibrator, *, g: GateConfig = GATES,
     if d.regime == "crisis":
         return Action("FLATTEN" if d.risk_state == "reduce" else "ESCALATE",
                       reason="regime=crisis")
-    if d.direction_conf < g.escalate_below_conf:
-        return Action("ESCALATE", reason=f"direction conf {d.direction_conf:.2f} < {g.escalate_below_conf}")
+    if d.direction_confidence < g.escalate_below_conf:
+        return Action("ESCALATE",
+                      reason=f"jev confidence {d.direction_confidence:.2f} < {g.escalate_below_conf}")
     if d.risk_state == "reduce":
         return Action("FLATTEN", reason="risk_state=reduce")
 

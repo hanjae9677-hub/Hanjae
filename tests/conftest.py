@@ -11,7 +11,8 @@ def make_decision(**kw):
         toxic_flow=False, toxic_flow_p=0.1,
         setup_quality=3, setup_quality_p={0: .1, 1: .1, 2: .1, 3: .7},
         risk_state="safe", risk_state_p={r: 1/3 for r in RISK_STATES},
-        schema_version="test", latency_ms=1.0)
+        schema_version="test", latency_ms=1.0,
+        direction_confidence=conf)
     base.update(kw)
     return Decision(**base)
 

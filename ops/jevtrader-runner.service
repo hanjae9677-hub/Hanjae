@@ -1,0 +1,16 @@
+# systemd unit: 24/7 paper runner. Install: sudo cp ops/*.service ops/*.timer /etc/systemd/system/
+[Unit]
+Description=jev-trader paper runner (Hyperliquid data)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/jev-trader
+EnvironmentFile=-/etc/jevtrader.env
+Environment=PYTHONPATH=/opt/jev-trader/src
+ExecStart=/usr/bin/python3 -m jevtrader.runner --interval 60
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -7,7 +7,9 @@ Each claim below is tagged with how sure I am of it:
 - **[SPEC]**: speculation. No data behind it yet.
 - **[TO VERIFY]**: needed before anything trades, and not checked in this session.
 
-Limits of this session: the sandbox could not reach primary dashboards (DefiLlama, Tokenomist, Glassnode, CME FedWatch, the TypeSafe docs). Everything here comes from web-search snippets of news and price pages dated around 2026-11-27/28. I did not invent any metric. Wherever a metric is missing, it is marked [TO VERIFY].
+**Update (same day):** after the session's network was widened, primary exchange data was pulled directly from the Hyperliquid public API (section 1b). Those figures supersede the snippet-based ones where they overlap.
+
+Limits of the first pass: the sandbox could not reach primary dashboards (DefiLlama, Tokenomist, Glassnode, CME FedWatch, the TypeSafe docs). Everything here comes from web-search snippets of news and price pages dated around 2026-11-27/28. I did not invent any metric. Wherever a metric is missing, it is marked [TO VERIFY].
 
 ## 1. Regime: risk-off, late-stage deleveraging (crisis-adjacent, not crisis)
 
@@ -21,8 +23,23 @@ Limits of this session: the sandbox could not reach primary dashboards (DefiLlam
 | Funding | Low and positive (~0.008%/8h); negative earlier in November | [SRC] | [tokenpost](https://tokenpost.com/news/investing/64138), crypto.news |
 | Sentiment | Fear & Greed 11 (extreme fear) | [SRC] | Coinglass |
 | Stablecoin liquidity | Stables ~84% of 24h volume. Total supply trend: [TO VERIFY] on DefiLlama | [SRC]/[TO VERIFY] | Blockchain.com |
-| ETH | Price and ETH/BTC conflict across pages (ETH/BTC 0.026–0.032) | [CONFLICT] | [CoinGecko ETH/BTC](https://www.coingecko.com/en/coins/ethereum/btc), [eToro](https://www.etoro.com/markets/ethbtc/stats) |
+| ETH | ETH ~$1,639, so ETH/BTC ≈ **0.0278** (resolves the 0.026–0.032 conflict; see 1b) | [SRC: Hyperliquid API] | section 1b |
 | Macro | FOMC Dec 8–9. One source reports a hold at 3.75–4.00% on Oct 28 with hike dissents; an older source conflicts | [CONFLICT] | [edgeX news](https://pro.edgex.exchange/en-US/news/article/fed-holds-rates-bitcoin-december-fomc), [Cointelegraph](https://cointelegraph.com/news/fed-divided-2026-outlook-means-bitcoin-and-crypto) |
+
+## 1b. Primary data: Hyperliquid public API, 2026-11-28 13:44 UTC
+
+Pulled with `POST https://api.hyperliquid.xyz/info` (`metaAndAssetCtxs`, `l2Book`). These are Hyperliquid perp figures only, not market-wide.
+
+| Coin | Mark px | Funding (per interval, as reported) | Open interest | 24h notional volume |
+|---|---|---|---|---|
+| BTC | $58,993 | −0.00085% | 36,421 BTC (≈$2.15B) [EST: OI × mark] | $2.81B |
+| ETH | $1,638.8 | +0.00125% | 621,189 ETH (≈$1.02B) [EST] | $0.74B |
+| HYPE | $62.42 | +0.00091% | 18.48M HYPE (≈$1.15B) [EST] | $0.43B |
+
+- ETH/BTC = 1,638.8 / 58,993 ≈ **0.0278** [EST, from primary prices]. That is below every snippet source, so the ETH weakness in C3 is real, and also already very extended.
+- BTC funding on Hyperliquid is slightly **negative** and every perp shows a negative premium. That is consistent with shorts paying or a neutral book, not crowded longs.
+- HYPE at ~$62 sits near the "record high" levels that press reported earlier in 2026, while BTC is ~53% below its ATH. That is strong relative strength, and it **raises** the priced-in risk for C2.
+- BTC book at 13:44 UTC: top of book $59,086 bid with a ~0.17 bps spread. Liquidity is fine for small size.
 
 **Read [EST]:** institutions are distributing (ETF outflows) while derivatives leverage has mostly cleared already (OI down, funding near flat). That mix usually means very volatile, two-sided chop rather than a clean trend. Fat-tailed downside stays live into a possibly hawkish FOMC. **Live implication:** default `regime` priors toward `high_vol`. Keep size small, because Kelly inputs are the least reliable in this regime. Expect frequent escalations, and accept them.
 
@@ -39,6 +56,7 @@ I am deliberately not calling these "finalists". A finalist requires verified su
 - **Priced in?** Partly. Fear 11 is consensus. The contrarian trade is crowded at the narrative level, though not yet in positioning.
 
 ### C2. HYPE buyback flow (long, conditional on volume)
+- **Primary check (1b):** price ≈ $62.4, 24h Hyperliquid volume ≈ $0.43B on HYPE and $2.81B on BTC. Holding near highs during a market-wide drawdown means a lot of good news is already in the price.
 - **Thesis:** ~99% of trading fees go into open-market HYPE buybacks [SRC: [crypto.news](https://crypto.news/why-hype-is-different-inside-hyperliquids-buyback/)]. Q2 2026 revenue was $169M, with $141M directed to buybacks [SRC]. Cumulative buybacks are reported at $1.16B–$1.3B [CONFLICT]. Value demonstrably accrues to the token.
 - **Bear case:** buybacks scale with volume, so they shrink in a bear market. They already fell ~40% from Q3 2025 to Q1 2026 [SRC: [KuCoin](https://www.kucoin.com/news/flash/hyperliquid-records-283m-crypto-buyback-largest-since-january-2026)]. Monthly unlocks of ~9.9M HYPE reportedly **exceed** buybacks [SRC], which means net supply is inflationary. Also: concentration of perp-DEX market share, regulatory risk, and the fact that an insurance-fund-style buyer can stop.
 - **Needed before trading:** November volume and buyback totals; current unlock schedule and insider share; FDV/revenue multiple vs. CEX equity comps. [TO VERIFY]

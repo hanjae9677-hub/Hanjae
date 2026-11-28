@@ -1,0 +1,14 @@
+[Unit]
+Description=jev-trader deep-review worker (Claude)
+After=network-online.target
+
+[Service]
+WorkingDirectory=/opt/jev-trader
+EnvironmentFile=-/etc/jevtrader.env
+Environment=PYTHONPATH=/opt/jev-trader/src
+ExecStart=/usr/bin/python3 -m jevtrader.review.deep
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

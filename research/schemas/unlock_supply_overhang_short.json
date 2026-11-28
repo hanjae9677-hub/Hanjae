@@ -1,50 +1,60 @@
 {
-  "version": "2026-11-28.unlock_supply_overhang_short.v1",
-  "questions": [
-    {
-      "id": "regime",
+  "version": "2026-11-28.unlock_supply_overhang_short.v2",
+  "questions": {
+    "regime": {
       "type": "choice",
-      "options": [
-        "trending",
-        "mean_reverting",
-        "high_vol",
-        "crisis"
-      ],
-      "prompt": "Which market regime best describes this state?"
+      "instructions": {
+        "question": "Which market regime best describes `market`?",
+        "inspect": [
+          "`market.ret_5m`",
+          "`market.rv_5m_ann`",
+          "`market.spread_bps`",
+          "`market.flow_imb_60s`"
+        ]
+      },
+      "criteria": {
+        "trending": "Price is moving persistently one way with orderly spreads.",
+        "mean_reverting": "Price oscillates around a level; moves fade.",
+        "high_vol": "Large, fast two-way moves; volatility well above normal.",
+        "crisis": "Disorderly: gapping prices, very wide spreads, one-sided liquidation."
+      }
     },
-    {
-      "id": "direction",
+    "direction": {
       "type": "choice",
-      "options": [
-        "long",
-        "short",
-        "neutral"
-      ],
-      "prompt": "Over the next 4h, which side has the better expected outcome net of costs?"
+      "instructions": {
+        "question": "Over the next 4 hours, which side of `market.sym` has the better expected outcome after trading costs, given `thesis`?",
+        "focus": "Choose neutral unless the evidence in `market` clearly favours a side."
+      },
+      "criteria": {
+        "long": "Evidence favours price rising enough to clear costs.",
+        "short": "Evidence favours price falling enough to clear costs.",
+        "neutral": "No side has a clear edge after costs."
+      }
     },
-    {
-      "id": "toxic_flow",
-      "type": "bool",
-      "prompt": "Is recent order flow likely informed/toxic against a new entry?"
+    "toxic_flow": {
+      "type": "noul",
+      "instructions": "Does `market` show informed or one-sided order flow (large trades dominating, book imbalance against the flow) that would likely run over a new entry?"
     },
-    {
-      "id": "setup_quality",
+    "setup_quality": {
       "type": "score",
-      "min": 0,
-      "max": 3,
-      "prompt": "How well does this state match the setup thesis below?"
+      "instructions": "How closely does `market` match the conditions in `thesis`?",
+      "criteria": [
+        "No match: thesis conditions are absent or contradicted.",
+        "Weak: one condition present, others missing.",
+        "Good: most conditions present, nothing contradicting.",
+        "Strong: all conditions present and clearly visible."
+      ]
     },
-    {
-      "id": "risk_state",
+    "risk_state": {
       "type": "choice",
-      "options": [
-        "safe",
-        "near_limit",
-        "reduce"
-      ],
-      "prompt": "Given inventory, drawdown and volatility, what is the risk posture?"
+      "instructions": "Given `account.inv_frac`, `account.drawdown`, `account.day_pnl` and `market.rv_5m_ann`, what risk posture fits?",
+      "criteria": {
+        "safe": "Exposure and losses are small relative to volatility.",
+        "near_limit": "Exposure or losses are building; avoid adding.",
+        "reduce": "Exposure or losses are too large for current volatility; cut risk."
+      }
     }
-  ],
+  },
   "thesis": "Short tokens with unlocks >2% of float in the next 14 days, low revenue, and concentrated insider holdings. Only fire when borrow/funding cost is below expected drift; never short into a confirmed buyback or listing catalyst.",
   "symbol": "basket TBD",
   "status": "speculative \u2014 December 2026 unlock calendar NOT verified",
@@ -53,7 +63,9 @@
     "min_direction_conf_gt": 0.8,
     "risk_state": "safe",
     "toxic_flow": false,
-    "escalate_if": "conf<0.60 or regime==crisis",
-    "kelly_cap": 0.25
-  }
+    "escalate_if": "jev direction confidence<0.60 or regime==crisis",
+    "kelly_cap": 0.25,
+    "calendar_blackout": "research/events.json"
+  },
+  "coin": null
 }

@@ -1,0 +1,8 @@
+[Unit]
+Description=jev-trader nightly review (writes a proposal; deploys nothing)
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/jev-trader
+Environment=PYTHONPATH=/opt/jev-trader/src
+ExecStart=/bin/sh -c 'python3 -m jevtrader.review.nightly var/decisions.jsonl var/review/$(date -u +%%F)'

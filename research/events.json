@@ -1,0 +1,13 @@
+{
+  "_note": "Only events with a cited source. Times in UTC. Unlock events for Dec 2026 are NOT verified yet; add them from Tokenomist before trading C4.",
+  "events": [
+    {
+      "name": "FOMC rate decision (statement 14:00 ET)",
+      "time_utc": "2026-12-09T19:00:00Z",
+      "symbols": ["*"],
+      "before_min": 120,
+      "after_min": 120,
+      "source": "Meeting dates Dec 8-9 per https://pro.edgex.exchange/en-US/news/article/fed-holds-rates-bitcoin-december-fomc ; 14:00 ET statement time is the Fed's standard schedule (verify on federalreserve.gov)"
+    }
+  ]
+}

@@ -62,19 +62,24 @@ class RiskManager:
         self.kill = kill or KillSwitch()
         self.orders_last_hour: list[int] = []
 
-    def check(self, o: OrderIntent, *, equity: float, peak_equity: float,
-              day_start_equity: float, positions: dict[str, float],
-              marks: dict[str, float], spread_bps: float, snapshot_age_ms: int,
-              now_ms: int) -> RiskVerdict:
-        L, r = self.limits, []
-
-        # Account-level breaches trip the kill switch (and flatten elsewhere).
+    def check_account(self, equity: float, peak_equity: float, day_start_equity: float) -> None:
+        """Run every tick, even with no order pending, so breaches trip promptly."""
+        L = self.limits
         dd = 1 - equity / peak_equity if peak_equity > 0 else 1.0
         if dd >= L.max_drawdown:
             self.kill.trip(f"max drawdown {dd:.2%} >= {L.max_drawdown:.0%}")
         day_loss = 1 - equity / day_start_equity if day_start_equity > 0 else 1.0
         if day_loss >= L.max_daily_loss:
             self.kill.trip(f"daily loss {day_loss:.2%} >= {L.max_daily_loss:.0%}")
+
+    def check(self, o: OrderIntent, *, equity: float, peak_equity: float,
+              day_start_equity: float, positions: dict[str, float],
+              marks: dict[str, float], spread_bps: float, snapshot_age_ms: int,
+              now_ms: int) -> RiskVerdict:
+        L, r = self.limits, []
+
+        # Account-level breaches trip the kill switch (the loop then flattens).
+        self.check_account(equity, peak_equity, day_start_equity)
 
         cur = positions.get(o.symbol, 0.0)
         signed = o.qty if o.side == "buy" else -o.qty

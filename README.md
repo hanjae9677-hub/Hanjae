@@ -1,0 +1,36 @@
+# jev-trader
+
+An autonomous crypto trading agent: **paper mode only**. Jev (TypeSafe) gives a typed judgment on each tick. Code owns every gate, size and limit. Claude reviews escalations and drafts nightly schema changes for operator approval.
+
+> Not financial advice. There is no demonstrated edge yet. The system is designed to measure whether one exists before risking money.
+
+## Quick start
+```bash
+pip install anthropic            # only needed for the deep-review worker
+export PYTHONPATH=src
+python3 -m pytest -q             # 42 tests
+
+# Paper trade on live Hyperliquid data (stub model if no Jev key)
+python3 -m jevtrader.runner --interval 60
+export TYPESAFE_API_KEY=...      # switches the runner to real Jev (jev-1.14.0)
+
+# Deep review of escalations (Claude), and the nightly calibration report
+export ANTHROPIC_API_KEY=...
+python3 -m jevtrader.review.deep
+python3 -m jevtrader.review.nightly var/decisions.jsonl var/review/$(date -u +%F)
+
+# Record a tape and replay it through the live code path
+python3 -m jevtrader.backtest record BTC,HYPE var/tape.jsonl --minutes 60
+python3 -m jevtrader.backtest replay var/tape.jsonl --out var/bt
+
+# Emergency stop: positions are flattened, new entries are blocked
+touch var/KILL
+```
+
+## Order of authority on every tick
+1. Hard limits and kill switch (`risk.py`): max drawdown 15%, daily loss 3%, per-symbol 10%, gross 30%, order size, spread, stale data, rate limit.
+2. Code overlays: event blackouts (`calendar_gate.py`) and deep-review pauses.
+3. Policy gates (`policy.py`): setup_quality ≥ 2, direction probability > 0.80, risk_state safe, no toxic flow. Size is quarter-Kelly on a **calibrated** win probability, after costs.
+4. Jev's answer: judgment input only.
+
+See `docs/BUILD_PLAN.md` for phases and status, and `research/regime-and-setups.md` for the market research.

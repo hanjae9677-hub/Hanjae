@@ -12,11 +12,12 @@ import os
 import time
 from dataclasses import asdict
 
+from .calendar_gate import CalendarGate
 from .calibration import BinnedCalibrator
 from .escalation import Escalation, EscalationQueue
 from .execution import PaperBroker
-from .jev_client import DEFAULT_SCHEMA, DecisionModel
-from .policy import decide
+from .jev_client import DEFAULT_SCHEMA, DecisionModel, build_state
+from .policy import Action, decide
 from .risk import OrderIntent, RiskManager
 from .state_engine import AccountState, StateEngine, approx_tokens, snapshot_to_text
 
@@ -26,8 +27,11 @@ MAX_STATE_TOKENS = 400
 class Agent:
     def __init__(self, model: DecisionModel, broker: PaperBroker, risk: RiskManager,
                  calib: BinnedCalibrator, theses: dict[str, str],
-                 schema: dict = DEFAULT_SCHEMA, log_path: str = "var/decisions.jsonl"):
+                 schema: dict = DEFAULT_SCHEMA, log_path: str = "var/decisions.jsonl",
+                 calendar: CalendarGate | None = None, overrides_path: str | None = None):
         self.model, self.broker, self.risk, self.calib = model, broker, risk, calib
+        self.calendar = calendar or CalendarGate([])
+        self.overrides_path = overrides_path
         self.theses, self.schema = theses, schema
         self.engine = StateEngine()
         self.escalations = EscalationQueue(os.path.join(os.path.dirname(log_path), "escalations.jsonl"))
@@ -40,27 +44,62 @@ class Agent:
         return {s: (st.book.bids[0][0] + st.book.asks[0][0]) / 2
                 for s, st in self.engine.symbols.items() if st.book}
 
+    def _override(self, symbol: str, now_ms: int) -> dict | None:
+        """Deep-review verdicts (pause_symbol / reduce). Unreadable file -> ignore."""
+        if not self.overrides_path or not os.path.exists(self.overrides_path):
+            return None
+        try:
+            o = json.load(open(self.overrides_path)).get(symbol)
+        except (OSError, ValueError):
+            return None
+        return o if o and o.get("until_ms", 0) > now_ms else None
+
+    def new_day(self) -> None:
+        """Call at the UTC day boundary: resets the daily-loss reference."""
+        self.day_start = self.broker.equity(self._marks())
+
     def tick(self, symbol: str, now_ms: int) -> dict:
         marks = self._marks()
         equity = self.broker.equity(marks)
         self.peak = max(self.peak, equity)
         acct = AccountState(equity, self.peak, self.day_start, dict(self.broker.positions))
         snap = self.engine.snapshot(symbol, now_ms, acct)
-        text = snapshot_to_text(snap)
-        assert approx_tokens(text) < MAX_STATE_TOKENS, "snapshot too large"
+        if approx_tokens(snapshot_to_text(snap)) >= MAX_STATE_TOKENS:
+            raise ValueError("snapshot exceeds token budget")
 
         rec: dict = {"ts": now_ms, "sym": symbol, "snap": snap, "schema": self.schema["version"]}
+        book = self.engine.symbols[symbol].book
+        pos = self.broker.positions.get(symbol, 0.0)
+
+        # Kill switch tripped: no model call, just flatten what we hold.
+        self.risk.check_account(equity, self.peak, self.day_start)
+        if self.risk.kill.tripped:
+            rec.update(action="FLATTEN", reason=f"kill switch: {self.risk.kill.reason}")
+            if pos != 0:
+                return self._execute(rec, OrderIntent(symbol, "sell" if pos > 0 else "buy",
+                                                      abs(pos), snap["mid"], reduce_only=True),
+                                     equity, marks, snap, book, now_ms)
+            return self._log(rec)
+
         try:
-            d = self.model.decide(f"STATE:{text}", self.theses[symbol], self.schema)
+            d = self.model.decide(build_state(snap, self.theses[symbol]), self.theses[symbol],
+                                  self.schema)
         except Exception as ex:                      # timeout, bad payload, etc.
             rec.update(action="HOLD", reason=f"model error: {type(ex).__name__}")
             return self._log(rec)
         rec["decision"] = asdict(d)
 
         act = decide(d, self.calib)
+        # Code-level overlays can only make the action more conservative.
+        ev = self.calendar.blackout(symbol, now_ms)
+        ov = self._override(symbol, now_ms)
+        if ov and ov["mode"] == "reduce" and pos != 0:
+            act = Action("FLATTEN", reason="deep review: reduce")
+        elif act.kind == "TRADE" and ev:
+            act = Action("HOLD", reason=f"event blackout: {ev.name}")
+        elif act.kind == "TRADE" and ov:
+            act = Action("HOLD", reason=f"deep review: {ov['mode']}")
         rec.update(action=act.kind, reason=act.reason)
-        book = self.engine.symbols[symbol].book
-        pos = self.broker.positions.get(symbol, 0.0)
 
         if act.kind == "ESCALATE":
             self.escalations.push(Escalation(now_ms, symbol, act.reason, snap, asdict(d)))
@@ -72,11 +111,14 @@ class Agent:
             o = OrderIntent(symbol, act.side, target_qty, snap["mid"])
         else:
             return self._log(rec)
+        return self._execute(rec, o, equity, marks, snap, book, now_ms, shrink=act.kind == "TRADE")
 
+    def _execute(self, rec, o, equity, marks, snap, book, now_ms, shrink=False) -> dict:
+        symbol, pos = o.symbol, self.broker.positions.get(o.symbol, 0.0)
         v = self.risk.check(o, equity=equity, peak_equity=self.peak, day_start_equity=self.day_start,
                             positions=self.broker.positions, marks=marks,
                             spread_bps=snap["spread_bps"], snapshot_age_ms=snap["age_ms"], now_ms=now_ms)
-        if not v.ok and act.kind == "TRADE":
+        if not v.ok and shrink:
             # Shrink to the largest size the hard limits allow, then re-check once.
             L = self.risk.limits
             cap_qty = min(L.max_order_frac, L.max_position_frac) * equity / snap["mid"] - (
