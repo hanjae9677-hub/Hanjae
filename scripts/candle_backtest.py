@@ -86,7 +86,7 @@ def fetch(coins, interval, start, end, cache, venue="hyperliquid"):
     return out
 
 
-def run(out, coins, days, interval, venue="hyperliquid"):
+def run(out, coins, days, interval, venue="hyperliquid", auto_reset=False):
     os.makedirs(out, exist_ok=True)
     bar = MS[interval]
     end = int(time.time() // (bar / 1000) * bar)
@@ -118,9 +118,22 @@ def run(out, coins, days, interval, venue="hyperliquid"):
             events.append((T, 1, BookUpdate(c, T, T, bids, asks)))
     events.sort(key=lambda e: (e[0], e[1]))
 
-    day, curve, last_ts = None, [], None
+    day, curve, last_ts, resets = None, [], None, []
     for ts, kind, e in events:
         if day is not None and ts // 86_400_000 != day:
+            if auto_reset:
+                # ASSUMPTION (variant B): an operator reviews every halt the next UTC day
+                # and resumes. A latched kill switch is reset, and after a drawdown halt
+                # (flat, drawdown > 10%) the peak is re-based so the agent may trade again.
+                eq = agent.broker.equity(agent._marks())
+                flat = all(abs(q) < 1e-12 for q in agent.broker.positions.values())
+                if agent.risk.kill.tripped:
+                    agent.risk.kill.operator_reset("I have reviewed the breach")
+                    resets.append([ts, "kill"])
+                    agent.peak = eq
+                elif flat and agent.peak > 0 and 1 - eq / agent.peak > 0.10:
+                    resets.append([ts, "drawdown"])
+                    agent.peak = eq
             agent.new_day()
         day = ts // 86_400_000
         if kind == 0:
@@ -148,7 +161,7 @@ def run(out, coins, days, interval, venue="hyperliquid"):
         "equity": round(agent.broker.equity(agent._marks()), 2), "max_dd": round(mdd, 4),
         "entries": sum(1 for r in fills if r["action"] == "TRADE"), "exits": exits,
         "fees": round(sum(r["fill"]["fee"] for r in fills), 2),
-        "killed": agent.risk.kill.tripped,
+        "killed": agent.risk.kill.tripped, "auto_reset": auto_reset, "resets": resets,
         "buy_hold": {c: round(float(v[-1]["c"]) / float(v[0]["o"]) - 1, 4) for c, v in cs.items()},
     }
     rev = nightly.run(f"{out}/decisions.jsonl", f"{out}/review", f"{out}/calibrator.json")
@@ -167,16 +180,18 @@ def main():
     ap.add_argument("--interval", default="15m", choices=list(MS))
     ap.add_argument("--suite", action="store_true")
     ap.add_argument("--venue", default="hyperliquid", choices=["hyperliquid", "dydx"])
+    ap.add_argument("--auto-reset", action="store_true",
+                    help="ASSUMPTION: operator resumes after every halt the next UTC day")
     a = ap.parse_args()
     if a.suite:
         suite = DYDX_SUITE if a.venue == "dydx" else SUITE
-        allres = {name: run(os.path.join(a.out, name), coins, a.days, a.interval, a.venue)
+        allres = {name: run(os.path.join(a.out, name), coins, a.days, a.interval, a.venue, a.auto_reset)
                   for name, coins in suite.items()}
         json.dump(allres, open(os.path.join(a.out, "suite.json"), "w"), indent=1)
         for n, r in allres.items():
             print(n, r["equity"], r["max_dd"], r["entries"], r["exits"], r["brier"], r["bars"])
     else:
-        print(json.dumps(run(a.out, a.coins.split(","), a.days, a.interval, a.venue), indent=1))
+        print(json.dumps(run(a.out, a.coins.split(","), a.days, a.interval, a.venue, a.auto_reset), indent=1))
 
 
 if __name__ == "__main__":
