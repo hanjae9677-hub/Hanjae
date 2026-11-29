@@ -8,11 +8,12 @@ from jevtrader import paper_v2 as pv, paper_v3 as p3
 def test_hlp_accrue_and_deposit():
     st = p3.new_state(now_ms=0)
     p3.hlp_target(st, 10_000)
-    assert st["hlp"]["value"] == pytest.approx(3_000) and st["cash"] == pytest.approx(7_000)
+    dep = 10_000 * p3.CFG3.h_capital
+    assert st["hlp"]["value"] == pytest.approx(dep) and st["cash"] == pytest.approx(10_000 - dep)
     assert p3.hlp_accrue(st, 100.0, 1_000_000.0) == 0.0          # first sighting only records
     r = p3.hlp_accrue(st, 1_100.0, 1_000_000.0)                    # +0.1%
-    assert r == pytest.approx(0.001) and st["hlp"]["value"] == pytest.approx(3_003)
-    assert p3.equity(st, {}) == pytest.approx(10_003)
+    assert r == pytest.approx(0.001) and st["hlp"]["value"] == pytest.approx(dep * 1.001)
+    assert p3.equity(st, {}) == pytest.approx(10_000 + dep * 0.001)
 
 
 def test_maker_costs_only_for_spread_legs():
