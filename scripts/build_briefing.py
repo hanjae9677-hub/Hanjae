@@ -9,20 +9,22 @@ J = lambda p: json.load(open(p)) if os.path.exists(p) else None
 v3 = J(os.path.join(SRC, "portfolio_v3.json"))
 carry = {t: J(os.path.join(SRC, f"funding_carry_{t}.json")) for t in ("2023", "old", "last")}
 carry_m = {t: J(os.path.join(SCR, f"funding_carry_maker_{t}.json")) for t in ("2023", "old", "last")}
-spread = {t: J(os.path.join(SRC, f"funding_spread_{t}.json")) for t in ("2023", "old", "last")}
-spread_m = {t: J(os.path.join(SCR, f"funding_spread_maker_{t}.json")) for t in ("2023", "old", "last")}
+spread = {t: J(os.path.join(SCR, f"funding_spread_liq_taker_{t}.json")) for t in ("2023", "old", "last")}
+spread_m = {t: J(os.path.join(SCR, f"funding_spread_liq_maker_{t}.json")) for t in ("2023", "old", "last")}
+spread_alt = {t: J(os.path.join(SCR, f"funding_spread_maker_{t}.json")) for t in ("old", "last")}
 mix = J(os.path.join(SRC, "portfolio_mix.json"))
 bab = J(os.path.join(SRC, "bab_check.json"))
 hlp = J(os.path.join(SRC, "hlp_vault.json"))
 books = {k: J(f"/home/user/jev-trader/{d}/report.json") for k, d in (("v2", "var-paper"), ("v3", "var-paper3"))}
 P = lambda d, k: (d or {}).get(k) or {}
+SHOW = ["안정형 v3.1 (현재 시스템)", "균형형 v3.1 (현재 시스템)", "균형형 (+현물 거래소)", "HLP만"]
 data = {
-    "profiles": v3["profiles"], "equity": v3["equity"], "sources": v3["sources"], "period": v3["period"],
+    "profiles": {k: v3["profiles"][k] for k in SHOW}, "equity": {k: v3["equity"][k] for k in SHOW},
+    "sources": v3["sources"], "period": v3["period"],
     "carry": {t: {"apr": P(carry[t], "top10").get("apr_pct"), "dd": P(carry[t], "top10").get("max_drawdown_pct"),
                   "maker_apr": P(carry_m[t], "top10").get("apr_pct")} for t in carry},
-    "spread": {t: {"apr": P(spread[t], "top5").get("apr_pct"), "h1": P(spread[t], "top5").get("H1_pct"),
-                   "maker_apr": P(spread_m[t], "top5").get("apr_pct"), "maker_h1": P(spread_m[t], "top5").get("H1_pct"),
-                   "maker_h2": P(spread_m[t], "top5").get("H2_pct")} for t in spread},
+    "spread": {t: {"apr": P(spread[t], "all").get("apr_pct"), "maker_apr": P(spread_m[t], "all").get("apr_pct")} for t in spread},
+    "spread_alt": {t: P(spread_alt[t], "top5").get("apr_pct") for t in spread_alt},
     "tsmom_years": {y: v["return_pct"] for y, v in mix["tsmom_vt20"]["by_year"].items()},
     "bab_years": bab["majors"]["by_year"], "hlp_apr_now": hlp.get("apr"),
     "books": {k: ({x: b.get(x) for x in ("as_of", "equity", "pnl", "funding_total", "fees_total", "hlp_value", "halted")} if b else None) for k, b in books.items()},
@@ -68,7 +70,7 @@ ol,ul{margin:6px 0 0;padding-left:1.3em}li{margin:4px 0}.rec{border-left:4px sol
 <section class="sec" id="profiles"><h2>묶었을 때 (2024-11 ~ 2026-11, 자본 대비)</h2>
 <div class="card scroll"><table id="profTable"></table></div>
 <div class="card"><ul class="legend" id="legend"></ul><div class="chart" id="eqChart"></div></div>
-<p class="small muted">수익원끼리 상관계수가 거의 0이라(A·B만 0.63) 섞으면 낙폭이 줄어듭니다. 2년차가 1년차보다 낮았고, 시장 열기가 식으면 펀딩비 수익도 줄어듭니다.</p></section>
+<p class="small muted">수익원끼리 상관계수가 거의 0이라 섞으면 낙폭이 줄어듭니다. v3.1은 B가 약하다는 걸 확인한 뒤 비중을 HLP·현금으로 옮긴 구성이라, 위험을 줄이는 선택이지 최적값이 아닙니다. 2년차가 1년차보다 낮았고, 시장 열기가 식으면 펀딩비·HLP 수익도 줄어듭니다.</p></section>
 
 <section class="sec" id="asked"><h2>요청하신 방법들의 결과</h2><div class="card scroll"><table id="askTable"></table></div></section>
 
@@ -115,10 +117,10 @@ function lineChart(el, series) {
   el.replaceChildren(svg, tip);
 }
 function render() {
-  const pr = D.profiles, st = pr['안정형 (현재 시스템)'], bal = pr['균형형 (현재 시스템)'], c = D.carry, s = D.spread, h = D.sources.H;
-  $('lede').textContent = `차트를 보고 방향을 맞히는 방식(보조지표·매수 신호·손실 구간 금지·반대 매매 포함)은 처음 보는 기간에서 모두 실패했습니다. 돈이 된 건 시장 구조에서 나오는 수익(펀딩비, Hyperliquid 금고)과 느린 일봉 추세추종이었습니다. 이것들을 묶으면 지난 2년 연 ${st.ann_pct}%(안정형, 최대 낙폭 ${st.max_dd_pct}%) ~ ${bal.ann_pct}%(균형형, 최대 낙폭 ${bal.max_dd_pct}%)였고, 지금 시스템만으로 가능합니다. 안정형은 실제 시세로 모의 운영을 시작했습니다.`;
-  const A = [['안정형 (지금 시스템)', `연 ${f1(st.ann_pct)}%`, `최대 낙폭 ${st.max_dd_pct}% · 최악의 달 ${f1(st.worst_month_pct)}% · 1년차 ${f1(st.y1_pct)}% / 2년차 ${f1(st.y2_pct)}%`],
-    ['균형형 (지금 시스템)', `연 ${f1(bal.ann_pct)}%`, `최대 낙폭 ${bal.max_dd_pct}% · 최악의 달 ${f1(bal.worst_month_pct)}% · 1년차 ${f1(bal.y1_pct)}% / 2년차 ${f1(bal.y2_pct)}%`],
+  const pr = D.profiles, st = pr['안정형 v3.1 (현재 시스템)'], bal = pr['균형형 v3.1 (현재 시스템)'], c = D.carry, s = D.spread, h = D.sources.H;
+  $('lede').textContent = `차트를 보고 방향을 맞히는 방식(보조지표·매수 신호·손실 구간 금지·반대 매매 포함)은 처음 보는 기간에서 모두 실패했습니다. 돈이 된 건 시장 구조에서 나오는 수익(펀딩비, Hyperliquid 금고)과 느린 일봉 추세추종이었습니다. 이것들을 묶으면 지난 2년 연 ${st.ann_pct}%(안정형, 최대 낙폭 ${st.max_dd_pct}%) ~ ${bal.ann_pct}%(균형형, 최대 낙폭 ${bal.max_dd_pct}%)였고, 지금 시스템만으로 가능합니다. 안정형은 실제 시세로 모의 운영을 시작했습니다. 연구 도중 dYdX 호가가 BTC·ETH·SOL 외에는 거의 비어 있다는 걸 확인해, 그 부분 수익을 낮춰 다시 계산한 결과입니다.`;
+  const A = [['안정형 v3.1 (지금 시스템)', `연 ${f1(st.ann_pct)}%`, `최대 낙폭 ${st.max_dd_pct}% · 최악의 달 ${f1(st.worst_month_pct)}% · 1년차 ${f1(st.y1_pct)}% / 2년차 ${f1(st.y2_pct)}%`],
+    ['균형형 v3.1 (지금 시스템)', `연 ${f1(bal.ann_pct)}%`, `최대 낙폭 ${bal.max_dd_pct}% · 최악의 달 ${f1(bal.worst_month_pct)}% · 1년차 ${f1(bal.y1_pct)}% / 2년차 ${f1(bal.y2_pct)}%`],
     ['가장 단순한 방법: HLP 금고 예치', `연 ${f1(h.ann_pct)}%`, `2년 기준, 최대 낙폭 ${h.max_dd_pct}%. 지금 금고가 밝힌 연 수익률 ${(D.hlp_apr_now * 100).toFixed(1)}%. 한 곳(거래소)에 모든 위험이 몰림.`],
     ['차트·신호로 방향 맞히기', '통과 0', '보조지표 28개, 매수 신호 30개 조합, 손실 구간 금지 9종, 반대 매매 4종, 페어·요일·시간대 등']];
   $('ans').replaceChildren(...A.map(([t, k, d], i) => { const cd = document.createElement('div'); cd.className = 'card'; const a = document.createElement('h3'); a.textContent = t;
@@ -126,7 +128,7 @@ function render() {
   const S = D.sources;
   table($('srcTable'), [['수익원', 1], ['어떻게 버나', 1, 1], ['검증 결과', 1, 1], ['2년 연 수익률'], ['최대 낙폭']], [
     ['A 펀딩비 캐리', '현물 롱 + 선물 숏, 펀딩비 높은 10개. 롱이 내는 펀딩비를 받음', `처음 보는 기간 2개 포함 3개 기간 모두 플러스: 연 ${f1(c['2023'].apr)}% / ${f1(c.old.apr)}% / ${f1(c.last.apr)}%, 낙폭 0.5% 이하`, pct(S.A.ann_pct), S.A.max_dd_pct + '%'],
-    ['B 거래소 간 펀딩비 차익', 'Hyperliquid·dYdX 중 펀딩비 높은 쪽 숏, 낮은 쪽 롱. 지정가 주문', `지정가 기준 연 ${f1(s.old.maker_apr)}% / ${f1(s.last.maker_apr)}%` + (s['2023'].maker_apr != null ? ` / 그 전 해 ${f1(s['2023'].maker_apr)}%` : ' (세 번째 해 검증 중)') + '. 시장가 주문이면 절반 이하', pct(S.B.ann_pct), S.B.max_dd_pct + '%'],
+    ['B 거래소 간 펀딩비 차익', 'Hyperliquid·dYdX 중 펀딩비 높은 쪽 숏, 낮은 쪽 롱. BTC·ETH·SOL만(다른 코인은 dYdX 호가가 비어 있음), 지정가 주문', `3개 기간 모두 플러스지만 작음: 지정가 연 ${f1(s['2023'].maker_apr)}% / ${f1(s.old.maker_apr)}% / ${f1(s.last.maker_apr)}% (시장가 ${f1(s['2023'].apr)} / ${f1(s.old.apr)} / ${f1(s.last.apr)}%). 알트코인까지 넣은 이전 결과(연 ${f1(D.spread_alt.old)}% / ${f1(D.spread_alt.last)}%)는 실제로 체결이 불가능해 폐기`, pct(S.B.ann_pct), S.B.max_dd_pct + '%'],
     ['C 일봉 추세추종', '28일 추세 방향으로 롱/숏, 변동성 20% 목표, 주 1회', '2021~26: ' + Object.entries(D.tsmom_years).map(([y, v]) => `${y} ${f1(v)}%`).join(' · '), pct(S.C.ann_pct), S.C.max_dd_pct + '%'],
     ['D BAB', '저베타(BTC·BNB 등) 롱, 고베타 알트 숏, 시장 중립', '2021~26: ' + Object.entries(D.bab_years).map(([y, v]) => `${y} ${f1(v)}%`).join(' · ') + ' (최근 약세, 소액만)', pct(S.D.ann_pct), S.D.max_dd_pct + '%'],
     ['H HLP 금고', 'Hyperliquid 자체 시장조성·청산 금고에 USDC 예치', '2023(5월~) +19.6% · 2024 +79.1% · 2025 +19.0% · 2026 +9.7%. 규모가 커지며 수익률 하락', pct(S.H.ann_pct), S.H.max_dd_pct + '%']]);
@@ -152,15 +154,16 @@ function render() {
     ['저변동성', '손실', '실패'], ['변동성 돌파', '2021~23 손실', '실패'], ['BTC 200일선 추세', '2021~23 −56%', '실패'],
     ['페어 평균회귀 (메이저 105쌍)', '매년 손실', '실패'], ['페어 추세 (반대)', '2024년 이후 효과 소멸', '실패'],
     ['요일 효과', '반대 기간 손실', '실패'], ['시간대 효과 (2시간 단위)', '반대 기간 손실', '실패'],
-    ['A 펀딩비 캐리', '3개 기간 모두 플러스', '통과'], ['B 거래소 간 펀딩비 차익 (지정가)', '2개 기간 플러스', '통과'],
+    ['B 알트코인 포함 펀딩비 차익', 'dYdX 알트 호가 스프레드 22~282bps, 깊이 거의 0 → 체결 불가', '폐기'],
+    ['A 펀딩비 캐리', '3개 기간 모두 플러스', '통과'], ['B 거래소 간 펀딩비 차익 (BTC·ETH·SOL, 지정가)', '3개 기간 플러스, 연 2~6%', '통과 (작음)'],
     ['C 일봉 추세추종', '2023~26 매년 플러스', '통과'], ['D BAB', '2021~25 플러스, 2026 손실', '통과 (소액)'], ['H HLP 금고', '2023~26 매년 플러스', '통과']];
   table($('logTable'), [['방법', 1, 1], ['결과', 1, 1], ['판정', 1]], LOG.map(([a, b, v]) => [a, b, { t: v, c: v.startsWith('통과') ? 'pos' : 'neg' }]));
   const B = D.books;
   table($('bookTable'), [['모의 장부', 1], ['구성', 1, 1], ['기준 시각', 1], ['자산'], ['손익'], ['상태', 1]], [
-    ['v2 보수형', '현금 40% · 펀딩비 차익 40% (시장가 비용) · 추세추종 20%', B.v2 ? B.v2.as_of.replace('T', ' ').slice(0, 16) : '—', B.v2 ? '$' + B.v2.equity.toLocaleString('en-US') : '—', B.v2 ? pct(B.v2.pnl / 100) : '—', B.v2 && B.v2.halted ? { t: '정지', c: 'neg' } : { t: '운영 중', c: 'pos' }],
-    ['v3 안정형', '펀딩비 차익 45% (지정가) · HLP 30% · 추세추종 10% · BAB 5% · 현금 10%', B.v3 ? B.v3.as_of.replace('T', ' ').slice(0, 16) : '—', B.v3 ? '$' + B.v3.equity.toLocaleString('en-US') : '—', B.v3 ? pct(B.v3.pnl / 100) : '—', B.v3 && B.v3.halted ? { t: '정지', c: 'neg' } : { t: '운영 중', c: 'pos' }]]);
+    ['v2 보수형', '현금 40% · 펀딩비 차익 40% (BTC·ETH·SOL, 시장가 비용) · 추세추종 20%', B.v2 ? B.v2.as_of.replace('T', ' ').slice(0, 16) : '—', B.v2 ? '$' + B.v2.equity.toLocaleString('en-US') : '—', B.v2 ? pct(B.v2.pnl / 100) : '—', B.v2 && B.v2.halted ? { t: '정지', c: 'neg' } : { t: '운영 중', c: 'pos' }],
+    ['v3.1 안정형', 'HLP 40% · 펀딩비 차익 20% (BTC·ETH·SOL, 지정가) · 추세추종 15% · BAB 5% · 현금 20%', B.v3 ? B.v3.as_of.replace('T', ' ').slice(0, 16) : '—', B.v3 ? '$' + B.v3.equity.toLocaleString('en-US') : '—', B.v3 ? pct(B.v3.pnl / 100) : '—', B.v3 && B.v3.halted ? { t: '정지', c: 'neg' } : { t: '운영 중', c: 'pos' }]]);
   const box = $('decideBox'); box.replaceChildren();
-  const p = document.createElement('p'); p.textContent = '권장: v3 안정형을 4~8주 모의로 지켜본 뒤, 결과가 백테스트와 비슷하면 소액 실거래로 넘어가는 순서입니다. 아래는 직접 정하실 부분입니다.'; box.appendChild(p);
+  const p = document.createElement('p'); p.textContent = '권장: v3.1 안정형을 4~8주 모의로 지켜본 뒤, 결과가 백테스트와 비슷하면 소액 실거래로 넘어가는 순서입니다. 아래는 직접 정하실 부분입니다.'; box.appendChild(p);
   const ol = document.createElement('ol'); [
     '실거래 시작 여부와 금액: 지갑 서명(주문) 기능을 새로 만들어야 하고, 소액으로 시작합니다. 지금은 어떤 돈도 움직이지 않습니다.',
     'HLP 금고 실제 예치: 가장 단순하고 최근 연 10~16%였지만, Hyperliquid 한 곳에 위험이 몰리고 출금 대기 기간이 있습니다.',
@@ -171,7 +174,7 @@ function render() {
 }
 render(); let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 150); });
 </script>"""
-n_methods = 26
+n_methods = 27
 body = BODY.replace("__DATA__", json.dumps(data, ensure_ascii=False)).replace("__N__", str(n_methods))
 open(OUT_BODY, "w").write(body)
 full = ('<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
