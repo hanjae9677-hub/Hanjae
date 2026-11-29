@@ -173,3 +173,18 @@ for nm, key in (("v3.1 안정형 합계", "안정형 v3.1 (현재 시스템)"), 
                "w_balanced": round(sum(v for k, v in s["weights"].items() if k != "cash") * 100) if "균형" in nm else None,
                "ann_pct": s["ann_pct"], "sharpe": s["sharpe"], "max_dd_pct": s["max_dd_pct"], "y1_pct": s["y1_pct"], "y2_pct": s["y2_pct"]})
 write("crypto", CR, "portfolio_v3.json (2024-11-28 to 2026-11-28)")
+
+# 9-10. daily 1-2% target: leverage and take-profit tests (scripts/daily_target.py)
+if os.path.exists(os.path.join(SRC, "daily_target.json")):
+    DTG = J("daily_target.json")
+    LR = []
+    for strat, x in DTG["leverage"].items():
+        for r in x["rows"]:
+            LR.append({"key": f"{strat}|{r['L']}", "strategy": strat, "L": r["L"], "avg_day_pct": r["avg_day_pct"], "geo_day_pct": r["geo_day_pct"],
+                       "cagr_pct": r["cagr_pct"], "max_dd_pct": r["max_dd_pct"], "worst_day_pct": r["worst_day_pct"],
+                       "days_ge_1pct": r["days_ge_1pct"], "wiped": "청산" if r["wiped"] else ""})
+    write("leverage", LR, "daily_target.json (scripts/daily_target.py: daily returns x L, costs scale with L)")
+    lab = lambda v, s: "없음" if v is None else f"{s}{v * 100:.0f}%"
+    TR = [{"key": k, "tp": lab(x["tp"], "+"), "sl": lab(x["sl"], "-"), "cagr_pct": x["cagr_pct"], "sharpe": x["sharpe"],
+           "max_dd_pct": x["max_dd_pct"], "avg_day_pct": x["avg_day_pct"]} for k, x in DTG["targets"].items()]
+    write("targets", TR, "daily_target.json (stock-perp volatility breakout with take-profit / stop inside the day, 2h bars, 10 bps)")
