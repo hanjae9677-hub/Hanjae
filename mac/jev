@@ -1,0 +1,61 @@
+#!/bin/bash
+# jev: control the local jev-trader paper-trading tool (macOS; run and status also work on Linux).
+# No real orders are ever sent.
+set -uo pipefail
+JEV_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DATA="${JEV_DATA:-$HOME/jev-trader-data}"
+PY="$JEV_HOME/.venv/bin/python"
+LABEL="com.jevtrader.paper"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+mkdir -p "$DATA/logs"
+
+notify() {
+  [ "$(uname)" = "Darwin" ] || return 0
+  local msg="${1//\\/\\\\}"; msg="${msg//\"/\\\"}"
+  osascript -e "display notification \"$msg\" with title \"jev-trader 모의운영\"" >/dev/null 2>&1 || true
+}
+
+summary() {
+  "$PY" - "$DATA" <<'PY'
+import json, os, sys
+p = os.path.join(sys.argv[1], "last_run.json")
+print(json.load(open(p))["summary"] if os.path.exists(p) else "아직 실행 기록이 없습니다.")
+PY
+}
+
+case "${1:-help}" in
+  run)
+    if ! mkdir "$DATA/.lock" 2>/dev/null; then
+      if [ -n "$(find "$DATA/.lock" -maxdepth 0 -mmin +60 2>/dev/null)" ]; then rmdir "$DATA/.lock"; mkdir "$DATA/.lock"
+      else echo "이미 실행 중입니다."; exit 0; fi
+    fi
+    trap 'rmdir "$DATA/.lock" 2>/dev/null' EXIT
+    git -C "$JEV_HOME" pull -q --ff-only >>"$DATA/logs/daily.log" 2>&1 || echo "업데이트 확인 실패 (오프라인이면 무시해도 됩니다)" >>"$DATA/logs/daily.log"
+    "$PY" "$JEV_HOME/scripts/auto_daily.py" "$DATA" >>"$DATA/logs/daily.log" 2>&1
+    rc=$?
+    s="$(summary)"; echo "$s"; notify "$s"
+    exit $rc ;;
+  status) summary; echo "화면: $DATA/index.html" ;;
+  open) open "$DATA/index.html" 2>/dev/null || xdg-open "$DATA/index.html" 2>/dev/null || echo "$DATA/index.html" ;;
+  logs) tail -n 60 "$DATA/logs/daily.log" ;;
+  stop) launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null && echo "자동 실행을 껐습니다." || echo "자동 실행이 이미 꺼져 있습니다." ;;
+  start) launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null; launchctl bootstrap "gui/$(id -u)" "$PLIST" && echo "매일 09:23 자동 실행을 켰습니다." ;;
+  update) git -C "$JEV_HOME" pull --ff-only && "$PY" -m pip install -q numpy pandas && echo "업데이트했습니다." ;;
+  uninstall)
+    launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null; rm -f "$PLIST"
+    echo "자동 실행을 지웠습니다. 장부와 기록($DATA)과 프로그램($JEV_HOME)은 남겨 뒀습니다. 필요 없으면 직접 지우세요." ;;
+  *)
+    cat <<'TXT'
+사용법: jev <명령>
+  run        지금 바로 하루치 모의 운영 실행 (끝나면 알림)
+  status     마지막 실행 결과 요약
+  open       결과 화면 열기
+  logs       실행 기록 보기
+  stop       매일 자동 실행 끄기
+  start      매일 자동 실행 다시 켜기 (09:23)
+  update     프로그램 업데이트
+  uninstall  자동 실행 제거 (장부는 남김)
+실제 주문은 나가지 않습니다.
+TXT
+    ;;
+esac
