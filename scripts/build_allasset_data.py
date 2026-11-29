@@ -188,3 +188,9 @@ if os.path.exists(os.path.join(SRC, "daily_target.json")):
     TR = [{"key": k, "tp": lab(x["tp"], "+"), "sl": lab(x["sl"], "-"), "cagr_pct": x["cagr_pct"], "sharpe": x["sharpe"],
            "max_dd_pct": x["max_dd_pct"], "avg_day_pct": x["avg_day_pct"]} for k, x in DTG["targets"].items()]
     write("targets", TR, "daily_target.json (stock-perp volatility breakout with take-profit / stop inside the day, 2h bars, 10 bps)")
+
+# 11-12. day trading judged day by day (scripts/daily_stats.py)
+if os.path.exists(os.path.join(SRC, "daily_stats.json")):
+    DS = J("daily_stats.json")
+    write("daystats", DS["stats"], "daily_stats.json (scripts/daily_stats.py: per-day results of the day-trading rules)")
+    write("dayseries", DS["daily"], "daily_stats.json daily returns: stock_vb and commodity_im at 10 bps, crypto_vb at 15 bps")
