@@ -94,39 +94,59 @@
     "stocks": 15,
     "commodities": 8
    }
+  },
+  "2026-12-04": {
+   "stock_vb": {
+    "6bps": -0.005902,
+    "10bps": -0.005982
+   },
+   "commodity_im": {
+    "6bps": -0.016598,
+    "10bps": -0.016998
+   },
+   "detail": {
+    "AAPL": -135.0,
+    "META": -313.2,
+    "NFLX": -419.1
+   },
+   "weekday": true,
+   "n": {
+    "stocks": 15,
+    "commodities": 8
+   }
   }
  },
  "summary": {
   "stock_vb_6bps": {
-   "days": 4,
-   "return_pct": 2.67,
+   "days": 5,
+   "return_pct": 2.06,
    "hit_days": 3
   },
   "stock_vb_10bps": {
-   "days": 4,
-   "return_pct": 2.6,
+   "days": 5,
+   "return_pct": 1.99,
    "hit_days": 3
   },
   "stock_vb_weekdays_6bps": {
-   "days": 4,
-   "return_pct": 2.67,
+   "days": 5,
+   "return_pct": 2.06,
    "hit_days": 3
   },
   "stock_vb_weekdays_10bps": {
-   "days": 4,
-   "return_pct": 2.6,
+   "days": 5,
+   "return_pct": 1.99,
    "hit_days": 3
   },
   "commodity_im_6bps": {
-   "days": 4,
-   "return_pct": -0.76,
+   "days": 5,
+   "return_pct": -2.4,
    "hit_days": 2
   },
   "commodity_im_10bps": {
-   "days": 4,
-   "return_pct": -0.92,
+   "days": 5,
+   "return_pct": -2.6,
    "hit_days": 2
   }
  },
- "updated": "2026-12-04"
+ "updated": "2026-12-05"
 }
