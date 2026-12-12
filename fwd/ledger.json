@@ -260,39 +260,60 @@
     "stocks": 15,
     "commodities": 8
    }
+  },
+  "2026-12-11": {
+   "stock_vb": {
+    "6bps": 0.004138,
+    "10bps": 0.004031
+   },
+   "commodity_im": {
+    "6bps": -0.006373,
+    "10bps": -0.006773
+   },
+   "detail": {
+    "AMZN": -41.6,
+    "META": 447.3,
+    "NFLX": 250.7,
+    "HYUNDAI": -11.7
+   },
+   "weekday": true,
+   "n": {
+    "stocks": 15,
+    "commodities": 8
+   }
   }
  },
  "summary": {
   "stock_vb_6bps": {
-   "days": 11,
-   "return_pct": 3.18,
-   "hit_days": 6
+   "days": 12,
+   "return_pct": 3.61,
+   "hit_days": 7
   },
   "stock_vb_10bps": {
-   "days": 11,
-   "return_pct": 2.98,
-   "hit_days": 6
+   "days": 12,
+   "return_pct": 3.4,
+   "hit_days": 7
   },
   "stock_vb_weekdays_6bps": {
-   "days": 9,
-   "return_pct": 2.66,
-   "hit_days": 5
+   "days": 10,
+   "return_pct": 3.09,
+   "hit_days": 6
   },
   "stock_vb_weekdays_10bps": {
-   "days": 9,
-   "return_pct": 2.51,
-   "hit_days": 5
+   "days": 10,
+   "return_pct": 2.92,
+   "hit_days": 6
   },
   "commodity_im_6bps": {
-   "days": 11,
-   "return_pct": -0.03,
+   "days": 12,
+   "return_pct": -0.67,
    "hit_days": 5
   },
   "commodity_im_10bps": {
-   "days": 11,
-   "return_pct": -0.47,
+   "days": 12,
+   "return_pct": -1.14,
    "hit_days": 5
   }
  },
- "updated": "2026-12-11"
+ "updated": "2026-12-12"
 }
