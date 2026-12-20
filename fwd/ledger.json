@@ -463,17 +463,35 @@
     "stocks": 15,
     "commodities": 8
    }
+  },
+  "2026-12-19": {
+   "stock_vb": {
+    "6bps": -0.000417,
+    "10bps": -0.000444
+   },
+   "commodity_im": {
+    "6bps": -0.000807,
+    "10bps": -0.001207
+   },
+   "detail": {
+    "COIN": -56.6
+   },
+   "weekday": false,
+   "n": {
+    "stocks": 15,
+    "commodities": 8
+   }
   }
  },
  "summary": {
   "stock_vb_6bps": {
-   "days": 19,
-   "return_pct": 3.4,
+   "days": 20,
+   "return_pct": 3.36,
    "hit_days": 10
   },
   "stock_vb_10bps": {
-   "days": 19,
-   "return_pct": 3.02,
+   "days": 20,
+   "return_pct": 2.97,
    "hit_days": 10
   },
   "stock_vb_weekdays_6bps": {
@@ -487,15 +505,15 @@
    "hit_days": 9
   },
   "commodity_im_6bps": {
-   "days": 19,
-   "return_pct": -0.77,
+   "days": 20,
+   "return_pct": -0.85,
    "hit_days": 7
   },
   "commodity_im_10bps": {
-   "days": 19,
-   "return_pct": -1.52,
+   "days": 20,
+   "return_pct": -1.64,
    "hit_days": 7
   }
  },
- "updated": "2026-12-19"
+ "updated": "2026-12-20"
 }
