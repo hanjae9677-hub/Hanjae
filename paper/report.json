@@ -1,220 +1,220 @@
 {
- "as_of": "2026-12-22T00:24+00:00",
- "equity": 10036.55,
+ "as_of": "2026-12-23T00:23+00:00",
+ "equity": 10027.83,
  "start": 10000.0,
- "pnl": 36.55,
- "funding_total": 0.64,
- "fees_total": 6.5,
+ "pnl": 27.83,
+ "funding_total": 0.65,
+ "fees_total": 6.53,
  "halted": null,
  "events": [
   "tranche: 5 fills"
  ],
  "funding_this_step": {
-  "hlc:HYPE": 0.0009,
-  "hlc:BNB": 0.0024,
-  "hlc:AVAX": -0.0039,
-  "hlc:ETH": 0.0032,
-  "hlc:DOGE": 0.0003,
-  "hlc:ADA": -0.0062,
+  "hlc:HYPE": -0.0017,
+  "hlc:BNB": 0.0021,
+  "hlc:AVAX": -0.0037,
+  "hlc:ETH": 0.0027,
+  "hlc:DOGE": 0.0019,
+  "hlc:ADA": -0.0053,
   "hlc:UNI": 0.001,
-  "hlc:LINK": 0.0042,
+  "hlc:LINK": 0.0043,
   "hlc:TAO": 0.003,
-  "hlc:ONDO": -0.0127,
-  "hlc:TRX": -0.0078,
-  "hlc:NEAR": 0.0015,
-  "hlc:SOL": 0.0028,
-  "hlc:ZEC": 0.0019,
-  "hlc:SUI": 0.0013,
-  "hlc:kPEPE": -0.0004,
-  "hlc:BTC": 0.0023,
-  "hlc:AAVE": -0.0016,
-  "hlc:XRP": 0.0018,
-  "hlc:ENA": 0.0017,
-  "hlc:XMR": 0.0027,
-  "hlc:WLD": -0.0009,
-  "hlc:ARB": 0.0028,
-  "hlc:CRV": -0.0066,
-  "hlc:LTC": 0.0005
+  "hlc:ONDO": -0.0076,
+  "hlc:TRX": -0.0008,
+  "hlc:NEAR": 0.0011,
+  "hlc:SOL": 0.0032,
+  "hlc:ZEC": 0.0068,
+  "hlc:SUI": -0.0011,
+  "hlc:kPEPE": 0.0022,
+  "hlc:BTC": 0.0043,
+  "hlc:AAVE": -0.0018,
+  "hlc:XRP": 0.0001,
+  "hlc:ENA": -0.0004,
+  "hlc:XMR": 0.0034,
+  "hlc:WLD": 0.0032,
+  "hlc:ARB": -0.001,
+  "hlc:CRV": -0.0013,
+  "hlc:LTC": -0.0002
  },
  "positions": {
   "hlc:HYPE": {
-   "qty": 0.087693,
-   "avg": 64.8995,
-   "px": 64.8995,
-   "upnl": 0.0,
-   "notional": 5.69
+   "qty": 0.221932,
+   "avg": 66.4316272306871,
+   "px": 67.4325,
+   "upnl": 0.22,
+   "notional": 14.97
   },
   "hlc:BNB": {
    "qty": -0.041648,
    "avg": 551.494528236144,
-   "px": 440.935,
-   "upnl": 4.6,
-   "notional": -18.36
+   "px": 458.37,
+   "upnl": 3.88,
+   "notional": -19.09
   },
   "hlc:AVAX": {
    "qty": -2.322576,
    "avg": 6.357524574219033,
-   "px": 5.7064,
-   "upnl": 1.51,
-   "notional": -13.25
+   "px": 5.7692,
+   "upnl": 1.37,
+   "notional": -13.4
   },
   "hlc:ETH": {
    "qty": -0.009784,
    "avg": 1647.5440585206118,
-   "px": 1483.65,
-   "upnl": 1.6,
-   "notional": -14.52
+   "px": 1535.15,
+   "upnl": 1.1,
+   "notional": -15.02
   },
   "hlc:DOGE": {
    "qty": -282.979715,
    "avg": 0.05647534992741876,
-   "px": 0.047588,
-   "upnl": 2.51,
-   "notional": -13.47
+   "px": 0.050558,
+   "upnl": 1.67,
+   "notional": -14.31
   },
   "hlc:ADA": {
    "qty": -101.843374,
    "avg": 0.1437377712977495,
-   "px": 0.125555,
-   "upnl": 1.85,
-   "notional": -12.79
+   "px": 0.12858,
+   "upnl": 1.54,
+   "notional": -13.1
   },
   "hlc:UNI": {
    "qty": -1.785909,
    "avg": 4.654350000000001,
-   "px": 4.29045,
-   "upnl": 0.65,
-   "notional": -7.66
+   "px": 4.344,
+   "upnl": 0.55,
+   "notional": -7.76
   },
   "hlc:LINK": {
    "qty": -1.923462,
    "avg": 9.12935316029484,
-   "px": 7.67865,
-   "upnl": 2.79,
-   "notional": -14.77
+   "px": 7.8071,
+   "upnl": 2.54,
+   "notional": -15.02
   },
   "hlc:TAO": {
    "qty": -0.060796,
    "avg": 180.4875,
-   "px": 166.445,
-   "upnl": 0.85,
-   "notional": -10.12
+   "px": 165.025,
+   "upnl": 0.94,
+   "notional": -10.03
   },
   "hlc:ONDO": {
    "qty": -53.56638,
    "avg": 0.2653903303731079,
-   "px": 0.142885,
-   "upnl": 6.56,
-   "notional": -7.65
+   "px": 0.155305,
+   "upnl": 5.9,
+   "notional": -8.32
   },
   "hlc:TRX": {
    "qty": -120.027199,
    "avg": 0.29652771815576745,
-   "px": 0.277075,
-   "upnl": 2.33,
-   "notional": -33.26
+   "px": 0.283665,
+   "upnl": 1.54,
+   "notional": -34.05
   },
   "hlc:NEAR": {
    "qty": -2.947057,
    "avg": 2.9362,
-   "px": 2.17015,
-   "upnl": 2.26,
-   "notional": -6.4
+   "px": 2.21335,
+   "upnl": 2.13,
+   "notional": -6.52
   },
   "hlc:SOL": {
    "qty": -0.232745,
    "avg": 70.56990447831639,
-   "px": 58.0305,
-   "upnl": 2.92,
-   "notional": -13.51
+   "px": 59.9515,
+   "upnl": 2.47,
+   "notional": -13.95
   },
   "hlc:ZEC": {
    "qty": -0.011278,
    "avg": 716.97,
-   "px": 612.265,
-   "upnl": 1.18,
-   "notional": -6.91
+   "px": 761.67,
+   "upnl": -0.5,
+   "notional": -8.59
   },
   "hlc:SUI": {
    "qty": -20.075223,
    "avg": 0.6516888201867287,
-   "px": 0.55809,
-   "upnl": 1.88,
-   "notional": -11.2
+   "px": 0.57206,
+   "upnl": 1.6,
+   "notional": -11.48
   },
   "hlc:kPEPE": {
-   "qty": 893.880927,
-   "avg": 0.003902,
-   "px": 0.003902,
-   "upnl": 0.0,
-   "notional": 3.49
+   "qty": 2808.83993,
+   "avg": 0.003953132114607374,
+   "px": 0.003977,
+   "upnl": 0.07,
+   "notional": 11.17
   },
   "hlc:BTC": {
    "qty": -0.00038,
    "avg": 59413.97736539621,
-   "px": 44972.5,
-   "upnl": 5.49,
-   "notional": -17.1
+   "px": 47608.5,
+   "upnl": 4.49,
+   "notional": -18.11
   },
   "hlc:AAVE": {
    "qty": -0.137991,
    "avg": 91.33487329988867,
-   "px": 91.579,
-   "upnl": -0.03,
-   "notional": -12.64
+   "px": 92.258,
+   "upnl": -0.13,
+   "notional": -12.73
   },
   "hlc:XRP": {
    "qty": -17.745433,
    "avg": 0.9340475037515317,
-   "px": 0.752775,
-   "upnl": 3.22,
-   "notional": -13.36
+   "px": 0.773845,
+   "upnl": 2.84,
+   "notional": -13.73
   },
   "hlc:ENA": {
-   "qty": 10.676737,
-   "avg": 0.121395,
-   "px": 0.121395,
-   "upnl": 0.0,
-   "notional": 1.3
+   "qty": 67.449089,
+   "avg": 0.12080580529062793,
+   "px": 0.120695,
+   "upnl": -0.01,
+   "notional": 8.14
   },
   "hlc:XMR": {
    "qty": -0.023732,
    "avg": 419.1049999999999,
-   "px": 379.375,
-   "upnl": 0.94,
-   "notional": -9.0
+   "px": 375.4,
+   "upnl": 1.04,
+   "notional": -8.91
   },
   "hlc:WLD": {
-   "qty": 11.089966,
-   "avg": 0.23933,
-   "px": 0.23933,
-   "upnl": 0.0,
-   "notional": 2.65
+   "qty": 40.528367,
+   "avg": 0.24622320702328465,
+   "px": 0.24882,
+   "upnl": 0.11,
+   "notional": 10.08
   },
   "hlc:ARB": {
    "qty": -113.683304,
    "avg": 0.1104478144784405,
-   "px": 0.10294,
-   "upnl": 0.85,
-   "notional": -11.7
+   "px": 0.10752,
+   "upnl": 0.33,
+   "notional": -12.22
   },
   "hlc:CRV": {
    "qty": -79.381968,
    "avg": 0.17036806644918426,
-   "px": 0.12873,
-   "upnl": 3.31,
-   "notional": -10.22
+   "px": 0.1346,
+   "upnl": 2.84,
+   "notional": -10.68
   },
   "hlc:LTC": {
-   "qty": 0.085346,
-   "avg": 41.5645,
-   "px": 41.5645,
-   "upnl": 0.0,
-   "notional": 3.55
+   "qty": 0.305313,
+   "avg": 42.01046610476394,
+   "px": 42.1835,
+   "upnl": 0.05,
+   "notional": 12.88
   }
  },
  "targets_left": {
-  "hlc:HYPE": 1,
+  "hlc:HYPE": 0,
   "hlc:BNB": 0,
   "hlc:AVAX": 0,
   "hlc:ETH": 0,
@@ -229,18 +229,18 @@
   "hlc:SOL": 0,
   "hlc:ZEC": 0,
   "hlc:SUI": 0,
-  "hlc:kPEPE": 1,
+  "hlc:kPEPE": 0,
   "hlc:BTC": 0,
   "hlc:AAVE": 0,
   "hlc:XRP": 0,
-  "hlc:ENA": 1,
+  "hlc:ENA": 0,
   "hlc:XMR": 0,
-  "hlc:WLD": 1,
+  "hlc:WLD": 0,
   "hlc:ARB": 0,
   "hlc:CRV": 0,
-  "hlc:LTC": 1
+  "hlc:LTC": 0
  },
  "gross_B": 0,
- "gross_C": 274.56,
- "net_C": -241.21
+ "gross_C": 324.26,
+ "net_C": -209.78
 }
